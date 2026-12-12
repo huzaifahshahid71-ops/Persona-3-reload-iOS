@@ -1,0 +1,79 @@
+# Persona 3 Reload iOS — repo handoff (for Codex or a fresh Claude chat)
+
+Written 2026-12-12. **Task:** put the P3R iOS port work into the user's GitHub repo
+`https://github.com/huzaifahshahid71-ops/Persona-3-reload-iOS` (owner = the logged-in `gh` account, ADMIN).
+
+**The repo is PUBLIC.** Never commit: prod.keys/title.keys or key values, the `.nup`, RomFS, `040091C0232EE000_build/`
+(extracted/rewritten game code, shaders), any `.ipa` (contains the rewritten game executable), build/run logs,
+the phone's device id or container ids, the user's email. Keep game art (wallpaper/icon) out of the public repo too:
+it is the publisher's artwork — the repo says where to drop it in locally.
+
+## Where everything is (local)
+
+Base folder: `<P3R folder>/`
+
+| Path | What |
+|---|---|
+| `nxnative/` | upstream `https://github.com/seedds/nxnative.git` at **`12f891eff745294002080861b46cbe6ed06a9ab5`**, with all P3R work **uncommitted** in the working tree (`git status`) |
+| `tools/` | `progress.py`, `est-feed.sh`, `run-mac.sh`, `machost.py`, `port_hunks.py` (ok to publish; `copy-feed.sh` has a device id in it, scrub or skip) |
+| `app-env.txt` | the env file builds use (`--env-file`) |
+| `reference/extended_va.entitlements` | iOS entitlements (`DM_ENTITLEMENTS`) |
+| `art/`, `ICONS/` | user-supplied wallpaper + icon (NOT for the public repo) |
+| `HANDOFF.md` | the original start-of-port handoff (build commands, phone rules) |
+
+## Repo layout to create
+
+```
+README.md                 what this is, status, how to build
+HANDOFF.md                this file (trimmed of private ids)
+patches/BASE.txt          the upstream commit the patch applies to (12f891ef…)
+patches/nxnative-p3r.patch  `git -C nxnative add -N . && git -C nxnative diff --binary HEAD -- . ':!dm/games/040091C0232EE000/launcher_bg.jpg'`
+tools/                    progress.py est-feed.sh run-mac.sh machost.py port_hunks.py
+config/app-env.txt
+config/extended_va.entitlements
+```
+
+Check the patch applies: fresh clone of nxnative, `git checkout 12f891ef`, `git apply --check patches/nxnative-p3r.patch`.
+Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+## What the patch contains (all verified 2026-12-12)
+
+1. **`dm/tools/ue_region.py`** — Switch 2 UE 4.27 names the option `-SageVirtualAddressSpaceSize=`; the matcher only knew
+   `SwitchVirtualAddressSpaceSize`. Fixing it removed the 62 GiB heap reservation that blocked boot. (P3R-V1)
+2. **RE9 launcher/UI ported** — `touch_theme` in game.py, "Edit controls" in the game menu (DmGameMenu.h, GameMenu.swift,
+   DmGamepad.m), themed launcher hook in Launcher.swift, `LauncherRequiem.swift`, build_ipa.sh copies
+   `launcher_theme.txt` + `launcher_bg.jpg` from the profile.
+3. **Persona launcher** — `dm/ios/Sources/LauncherPersona.swift` (enabled by profile `launcher_theme.txt` = `persona`):
+   wallpaper, drifting shards, slanted menu bars, START, calendar/Dark Hour readout, typed notes.
+   Profile: `launcher_theme.txt`, `touch_theme persona` in game.tsv; the touch theme is DmGamepad.m theme 3 (blue/cyan).
+4. **Fullscreen** — `DM_SCREEN_FILL` fit/zoom/stretch (`present_fill*` in nvn_mtl.m, row in settings.tsv, docs row).
+5. **No-BC (6 GB iPhones / A15–A16)** — ported from `https://github.com/mianmuhammadse/nxnative-nobc`
+   (BC1–3 → ASTC on GPU, others decompressed, iOS no longer refuses non-BC GPUs, memory-warning trim), plus our own
+   **CPU BC7 → ASTC 4x4 encoder** `dm/gfx/tex/nvn_bc7astc.c` (GPU test `dm/gfx/tests/t_bc7astc_hw.m`: ok).
+   Mac `DM_TEST_NO_BC=1`: footprint 3.56 GiB vs 3.29 native (4.87 without the BC7 encoder). `DM_NO_BC_BC7=rgba8` = old path.
+   Known gap: the game GPU-writes into BC7 (0x4e) mips; without BC those writes are dropped (log: "not written into its storage").
+6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
+   dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
+
+## Status
+
+- **P3R-V1** (ue_region fix only): on the phone, plays at a smooth 60.
+- **P3R-V2** (everything above): built 2026-12-12 23:02, copied to Strata Documents; user has not reported on it yet.
+- Untested: the Persona launcher, screen fill and touch theme on a real phone; no-BC on a real A15/A16 phone.
+
+## Build (from `nxnative/`)
+
+```
+PATH="<python venv with nxnative deps>/bin:$HOME/.local/bin:$PATH" \
+DM_ENTITLEMENTS="../reference/extended_va.entitlements" \
+python -u scripts/build_ipa_from_nsp.py "../Persona 3 Reload [040091c0232ee000][v262144].nup" \
+  --platform ios --romfs separate --gpu none --env-file ../app-env.txt --app-name "Persona 3 Reload" \
+  --icon ../art/icon.png > ../build-vN.log 2>&1
+```
+Then rename the IPA to `P3R-V<n>.ipa`. Open `python3 tools/progress.py <log>` in a terminal tab. The wallpaper goes to
+`nxnative/dm/games/040091C0232EE000/launcher_bg.jpg` (made from art/launcher_bg_src.jpg with sips, JPEG q85).
+
+## User rules
+
+Never sign/install builds (user installs). Copy to the phone only when asked, with a progress bar. Never list phone folders.
+Never print key values. Commit/push only when asked (this push was asked for).

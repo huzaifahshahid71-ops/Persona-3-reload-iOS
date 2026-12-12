@@ -1,2 +1,51 @@
-# Persona-3-reload-iOS
-P3R 
+# Persona 3 Reload — iOS (nxnative)
+
+Runs the Switch 2 release of Persona 3 Reload (`040091C0232EE000`, update v262144) on iPhone through
+[nxnative](https://github.com/seedds/nxnative), installed with LiveContainer / Strata. This repo holds only the port's
+changes to nxnative, as a patch, plus helper tools. **No game files, keys or builds are here:** you need your own copy
+of the game.
+
+## Status
+
+| Build | What changed | Result |
+|---|---|---|
+| P3R-V1 | Fix for Unreal's 62 GiB address-space reservation (`ue_region.py` learns the Switch 2 option name `SageVirtualAddressSpaceSize`) | Plays at a smooth 60 fps on iPhone |
+| P3R-V2 | Persona-styled launcher and touch controls, app icon, fullscreen mode (`DM_SCREEN_FILL`), texture conversion so iPhones without BC support (A15/A16, 6 GB) can try it | Built; on-phone testing in progress |
+
+### For testers on iPhones without BC textures (A15/A16)
+
+Textures are converted to ASTC as they load: BC1–3 on the GPU, BC7 by a CPU encoder written for this port
+(`dm/gfx/tex/nvn_bc7astc.c`). On the Mac this costs about 0.3 GB more than the native path (3.56 vs 3.29 GiB).
+What to watch for:
+- softer or slightly blocky detail on some surfaces (BC7 blocks with complex colour patterns)
+- some textures the game draws into on the GPU may show stale content
+- running out of memory
+
+`DM_NO_BC_BC7=rgba8` in the app's `env.txt` makes BC7 exact again, at about 1.3 GB more memory.
+
+## Build
+
+```
+git clone https://github.com/seedds/nxnative.git && cd nxnative
+git checkout $(cat ../Persona-3-reload-iOS/patches/BASE.txt)
+git apply ../Persona-3-reload-iOS/patches/nxnative-p3r.patch
+```
+
+Optional launcher wallpaper: put a 16:9 JPEG at `dm/games/040091C0232EE000/launcher_bg.jpg` (not included here).
+
+```
+DM_ENTITLEMENTS=../Persona-3-reload-iOS/config/extended_va.entitlements \
+python -u scripts/build_ipa_from_nsp.py "<game>.nup" --platform ios --romfs separate --gpu none \
+  --env-file ../Persona-3-reload-iOS/config/app-env.txt --app-name "Persona 3 Reload" --icon <icon.png>
+```
+
+The RomFS goes to the app's Documents folder as `romfs.img` once after installing.
+
+`tools/` has the progress bar (`progress.py <build log>`), the Mac runner (`run-mac.sh`) and copy helpers.
+`HANDOFF.md` has the full engineering notes.
+
+## Credits
+
+[nxnative](https://github.com/seedds/nxnative) · no-BC texture path from
+[nxnative-nobc](https://github.com/mianmuhammadse/nxnative-nobc) · [bcdec](https://github.com/iOrange/bcdec) (MIT).
+Persona 3 Reload is © ATLUS / SEGA; this project is not affiliated with them.
