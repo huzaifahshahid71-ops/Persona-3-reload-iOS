@@ -55,6 +55,12 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
+## V3 (2026-12-12 23:13)
+
+`app-env.txt` no longer sets DM_FPS_TARGET / DM_FRAMEGEN: a value from an env file is **fixed** in the launcher (DM_ENV_FILE_KEYS),
+which locked the frame rate on V1/V2. New profile key `launcher_default` (dm/games/settings.py, README, docs_patches NOT_SWITCHES)
+gives the launcher's starting values instead: P3R `launcher_default DM_FPS_TARGET=30 DM_FRAMEGEN=1`, changeable by the player.
+
 ## Status
 
 - **P3R-V1** (ue_region fix only): on the phone, plays at a smooth 60.

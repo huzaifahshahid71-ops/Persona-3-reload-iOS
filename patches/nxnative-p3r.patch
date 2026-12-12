@@ -1,5 +1,5 @@
 diff --git a/dm/games/040091C0232EE000/game.tsv b/dm/games/040091C0232EE000/game.tsv
-index a260e16b..a82c8c34 100644
+index a260e16b..270af448 100644
 --- a/dm/games/040091C0232EE000/game.tsv
 +++ b/dm/games/040091C0232EE000/game.tsv
 @@ -11,6 +11,8 @@ name	Persona 3 Reload
@@ -11,6 +11,15 @@ index a260e16b..a82c8c34 100644
  
  # ---- Versions ----
  build	v262144	v262144	main=d6c415c3d1ff71490b10784f46ec5c2a	subsdk0=413fe48b03bf528376347df982f3c7c2	sdk=a8436a172f701924d86a656217651d03
+@@ -33,6 +35,8 @@ sys_resource	0x5000000
+ # ---- Graphics ----
+ depth_mode	zero
+ fps_target	60
++# the launcher starts at 30 fps with frame generation (shown at 60, cooler than real 60; what V1 played at): both stay the player's to change
++launcher_default	DM_FPS_TARGET=30 DM_FRAMEGEN=1
+ 
+ # ---- Shader split ----
+ shader_groups	GlobalShaderCache=global #Engine/=engine #xrd777/=game
 diff --git a/dm/games/040091C0232EE000/launcher_theme.txt b/dm/games/040091C0232EE000/launcher_theme.txt
 new file mode 100644
 index 00000000..6a74b273
@@ -18,6 +27,18 @@ index 00000000..6a74b273
 +++ b/dm/games/040091C0232EE000/launcher_theme.txt
 @@ -0,0 +1 @@
 +persona
+diff --git a/dm/games/README.md b/dm/games/README.md
+index e5029f50..b866250c 100644
+--- a/dm/games/README.md
++++ b/dm/games/README.md
+@@ -663,6 +663,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
+ | `fps_target` | Frame rate cap of the rewriter's frame step, for builds that have one (`FRAME_STEP` in the profile's `patches.py`: Tears of the Kingdom 1.4.3, Breath of the Wild 1.9.0, Hyrule Warriors: Age of Calamity 1.3.0, Paper Mario: The Thousand-Year Door 1.0.1, ASTRAL CHAIN 1.0.1), or the engine's own frame limit the host writes into game memory (`hle_fpslock.c`: Monster Hunter Rise 16.0.2, which also needs `present_interval display`; any Unreal Engine 4.2x / 5 build, its `t.MaxFPS` (or `ue_fps_cvar`) and `rhi.SyncInterval` or `nvn.SyncInterval`, found by name by the rewriter, so the game asks for present interval 1 itself, and its fixed frame rate `GEngine->FixedFrameRate`, found by its reflection entry and written while the engine's `bUseFixedFrameRate` is set (DRAGON BALL: Sparking! ZERO's battles, Pikmin 4); Luigi's Mansion 3 1.4.0, its frame limiter's milliseconds per frame, with `present_interval display`; Pokémon Brilliant Diamond 1.3.0, Unity's integer `Application.targetFrameRate`, also with `present_interval display`; EA SPORTS FC 27, Frostbite's simulation rate and frame regulator, found dynamically on any build, also with `present_interval display`; Fire Emblem Fortune's Weave, a target frame rate the game steps by, found by its readers on any build, so the game asks for present interval 1 itself; Monolith's [native interval](../../docs/reference/frame-rate.md#monoliths-native-frame-interval), found from reviewed engine implementations, with required game timing corrections matched separately). `0` (the default): the game's own step. `30` / `60`: the host decides each frame's step in whole vsyncs and keeps the frame on screen that long (`hle_nvn.c` `fstep_tick`, `nvn_fstep.h`): 1 at a 60 cap, 2 when 60 does not hold or at a 30 cap (and while a prerendered movie plays), plus one vsync while the game is behind real time after a late frame. Presents follow that hold instead of the interval the game sets. `DM_FPS_TARGET` overrides it, also from `Documents/env.txt`; the log line `frame step: game time … of real time` checks the game's speed. A derived profile (`derive_profile`) whose `main` has no `FRAME_STEP` stubs, while the profile has them for other builds, gets `fps_target 0`: without the stubs the host would present every vsync and the game would run at double speed. On a main with neither a frame step nor an engine limit the host writes, the host keeps the game's own present interval whatever `fps_target` or `DM_FPS_TARGET` says (`hle_fpslock.c` `dm_fps_lock_engine`), except with `present_interval display`, where the cap is the present interval alone (30 and 60; 120 too with `fps_max 120`, [120 fps without an engine limiter the host writes](../../docs/reference/frame-rate.md#120-fps-without-an-engine-limiter-the-host-writes)): a game whose only limit is its present interval and that steps by the time that passed (Red Dead Redemption, TowerFall) |
+ | `fps_max` | `60` (the default) or `120`: the highest rate `fps_target` and the player's **Frame rate** take. `120` only for a game whose speed does not depend on its present rate and was measured at 120 against 60 over the same inputs: one with an engine limit the host writes, or one in display mode whose present interval is its only limit ([120 fps without an engine limiter the host writes](../../docs/reference/frame-rate.md#120-fps-without-an-engine-limiter-the-host-writes), TowerFall); the target then follows the frames that fit, 120 or 60 ([120 fps follows the frame step](../../docs/reference/frame-rate.md#120-fps-follows-the-frame-step)). |
+ | `fps_hold` | `on` (the default): with `fps_target`, three late frames in a row raise the hold above the cap's vsyncs (30 or 20 fps) when the last 30 frames also fall short of the cap on average, and steady frames that fit try the lower hold again. `off`: frames are never held longer than the cap's vsyncs; each is shown as soon as it is ready. For a game whose updates do not wait for the presents and step by the cap whatever the hold (Age of Calamity): there the hold only paces the screen. `DM_FPS_HOLD=on` / `off` overrides it, also from `Documents/env.txt` Paper Mario: The Thousand-Year Door sets it off too: its frame waits for three render worker threads, and holding frames left them idle, so a frame cost more the longer the hold (the hold stuck at 3 vsyncs, 20 fps, on a loaded Mac; 32–58 fps without holds). At a 120 fps option it keeps the hold at one tick, so a late frame is shown at the next refresh instead of stepping the rate down to 60: right for a game whose time follows the clock, such as TowerFall ([120 fps without an engine limiter the host writes](../../docs/reference/frame-rate.md#120-fps-without-an-engine-limiter-the-host-writes)) |
++| `launcher_default` | `<VAR>=<value> ...`: the iOS/Mac launcher's starting value for those settings rows (`dm/games/settings.py`), still the player's to change. Use it instead of `--env-file` for a default the player should be able to change: a value from an env file is fixed in the launcher. Persona 3 Reload starts at `DM_FPS_TARGET=30 DM_FRAMEGEN=1`. |
+ | `ue_fps_cvar` | Unreal Engine games: the console variable the host writes `fps_target` into (`hle_fpslock.c`). `t.MaxFPS` (the default) is the engine's frame limit; a game whose settings apply a variable of its own to `t.MaxFPS` names that one, or the next settings change sets the game's 30 again (SHIN MEGAMI TENSEI V: Vengeance: `Project.FrameRateLimit`). The rewriter finds it by its registered name, so a name set here must be in `dm/tools/ue_cvar.py`'s `NAMES` (a red line otherwise): [Unreal's frame limit and present interval, found by name](../../docs/reference/frame-rate.md#unreals-frame-limit-and-present-interval-found-by-name) |
+ | `ue_texture_pool` | Unreal Engine games: megabytes of the texture streaming pool (`r.Streaming.PoolSize`) the host raises the game's own to, on the Mac (`hle_uecvar.c`; the rewriter finds the variable by its name, `dm/tools/ue_cvar.py`): past its pool the streamer drops the top mips of what is in view, and the Switch's pool is small (DRAGON QUEST VII Reimagined: 200 MB, 1000 on Windows). `0` (the default): the game's own pool. A larger value the game sets, or −1, stays. `DM_UE_TEXTURE_POOL` overrides it; on iOS only that switch turns it on (`Documents/env.txt`). An improvement over the Switch, not a fix: [Unreal's texture streaming pool](../../docs/reference/rendering.md#unreals-texture-streaming-pool) |
+ | `core_preempt` | `on` / `off` (the default): additionally check higher-priority runnable threads pinned to the caller's core after every thread SVC (`hle_thread.c`). `DM_PREEMPT=0` / `1` overrides it. Wake-triggered same-core handoffs apply to every game with either setting and wait until the threads the wake made runnable block, with no wall-clock cap. Metroid Dread no longer needs this key or its movie request-ring gates; see [Same-core wake handoffs](../../docs/reference/threads.md#same-core-wake-handoffs) |
 diff --git a/dm/games/game.py b/dm/games/game.py
 index 92ec0717..0b5b65a9 100644
 --- a/dm/games/game.py
@@ -39,6 +60,28 @@ index 92ec0717..0b5b65a9 100644
           f'#define DM_GAME_OPMODE {int(om == "console")}',
           f'#define DM_GAME_PERF_BOOST {int(pm == "boost")}',
           f'#define DM_GAME_TEX_FLUSH_UPLOAD {int(tfu == "on")}',
+diff --git a/dm/games/settings.py b/dm/games/settings.py
+index 68fe3197..6c530c8e 100644
+--- a/dm/games/settings.py
++++ b/dm/games/settings.py
+@@ -166,6 +166,17 @@ def build(gid, patched, control, other_programs=()):
+             s.update(on=on_off[0], off=on_off[1], default=on_off[0] if s['default'] == '1' else on_off[1])   # the default as the value the variable takes
+         else: sys.exit(f'settings.tsv:{n}: unknown kind {kind}')
+         out.append(s)
++    # the profile's launcher_default (<VAR>=<value> ...): the launcher's starting value for a row, still the player's to change (an env file's value is fixed instead)
++    for pair in g.words('launcher_default', ''):
++        var, eq, v = pair.partition('=')
++        s = next((r for r in out if r['env'] == var), None)
++        if not eq or s is None: sys.exit(f'{g.id}: launcher_default {pair!r}: no launcher row {var} for this game')
++        if s['kind'] == 'toggle':
++            v = {'1': s['on'], '0': s['off']}.get(v, v); ok = v in (s['on'], s['off'])
++        elif s['kind'] == 'choice': ok = v in [o[0] for o in s['options']]
++        else: ok = re.fullmatch(r'[0-9.]+', v) is not None and s['min'] <= float(v) <= s['max']
++        if not ok: sys.exit(f'{g.id}: launcher_default {pair!r}: {var} does not take {v}')
++        s['default'] = v
+     return {'schema': SCHEMA, 'game': g.id, 'settings': out}
+ 
+ 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
 index 9d99958b..33e12852 100644
 --- a/dm/games/settings.tsv
@@ -5277,6 +5320,19 @@ index 00000000..553c3ec5
 +For more information, please refer to <https://unlicense.org>
 +
 +*/
+diff --git a/dm/tools/docs_patches.py b/dm/tools/docs_patches.py
+index 2e51b4d8..1fab058d 100644
+--- a/dm/tools/docs_patches.py
++++ b/dm/tools/docs_patches.py
+@@ -19,7 +19,7 @@ HOST_EXT = ('.c', '.m', '.mm', '.h', '.inc', '.swift')
+ # What a build-keyed host table does (the table's name in the source; a row of another table is listed under its own name)
+ TABLES = {'k_locks': 'engine frame limit set to fps_target', 'k_ue': "Unreal's allocator on a host malloc zone", 'k_nier_dr': 'frame interval and dynamic-resolution floor'}
+ # Profile keys that are not behaviour switches: per-game data or controls, not something the host does differently
+-NOT_SWITCHES = {'pad_layout', 'depth_mode', 'mem_used', 'sys_resource', 'shader_versions', 'shader_covers'}
++NOT_SWITCHES = {'pad_layout', 'touch_theme', 'launcher_default', 'depth_mode', 'mem_used', 'sys_resource', 'shader_versions', 'shader_covers'}
+ 
+ # ---- Binding: what a patch's correctness is anchored to, from the loosest (GitHub issue #635). A patch is at its goal when its binding is the loosest it could have; the gap between the two
+ # is the work list. A patch file's BINDING is a list of {'what', 'now', 'goal', 'purpose', 'why'} with an optional 'blocked' (why the gap cannot close yet) or 'kept' (why it stays
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
 index 57082d52..63ef0db9 100644
 --- a/dm/tools/tests/test_launcher_settings.py
