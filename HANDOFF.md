@@ -55,6 +55,12 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
+## V5 (2026-12-13 20:44)
+
+- **Texture memory** (launcher, under ALL SETTINGS; iOS only): `DM_UE_TEXTURE_POOL` = Game's own / 1500 / 1000 / 700 MB. P3R asks for a 2000 MB `r.Streaming.PoolSize`. `hle_uecvar.c` `ue_pool_tick` now also lowers it when the env/launcher sets it (the profile still only raises). On the Mac title screen 800 MB kept the footprint at 3.15 GB vs 3.5 GB default. Meant for 6 GB phones (regular iPhone 15). Phone V4 log at 0.5 render scale: 2.72 GB footprint at frame 2700.
+- **GitHub button** on the Persona board above the note: opens the public repo in an in-app Safari sheet (fallbacks: openURL, then copy the link). Not checked on a device yet.
+- Phone check of V4: render scale writes landed (100 → 50, game never reset them); stretch applied.
+
 ## V4 (2026-12-13 20:15)
 
 Fixes for the three launcher bugs the user found on V3:

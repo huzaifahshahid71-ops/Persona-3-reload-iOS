@@ -100,7 +100,7 @@ index 68fe3197..42968746 100644
  
  
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 9d99958b..1355923c 100644
+index 9d99958b..3d1afdac 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -7,7 +7,7 @@
@@ -112,16 +112,17 @@ index 9d99958b..1355923c 100644
  #             mac-mic: a Mac app whose modules import a supported audio input open (polling or event-based InputStream, or legacy AudioIn);
  #             vi-hdr: main or an NRO imports nn::vi::QueryDisplayHdrStatus, as loader.c dm_game_imports reads them (the game can render HDR itself; HDR's Game's HDR is listed only with it);
  #             vi-res: main or an NRO imports nn::vi::QueryDisplayBufferMaxResolution, or nn::vi::ListDisplays / nn::oe::GetDefaultDisplayResolution on a Switch 2 SDK (spec: Ounce in sdk / subsdk*, as loader.c dm_sdk_ounce reads them);
-@@ -21,7 +21,7 @@ DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120
+@@ -21,7 +21,8 @@ DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120
  DM_VARIABLE_STEP	toggle	-	0	fixups:FRAME_STEP_VARIABLE	Game	Variable frame rate	Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps.	needs=DM_FPS_TARGET=60
  DM_FRAMEGEN	toggle	-	0	gfxapi:nvn	Game	Frame generation	Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.	needs=DM_FPS_TARGET=30
  DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
 -DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
 +DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE|fixups:UE_CVAR:r.ScreenPercentage	Game	Render scale		level=basic
++DM_UE_TEXTURE_POOL	choice	0=Game's own,1500=1500 MB,1000=1000 MB,700=700 MB	0	platform:ios&fixups:UE_CVAR:r.Streaming.PoolSize	Game	Texture memory	How much texture detail the game keeps loaded. Lower helps phones with 6 GB of memory or less avoid being closed by iOS; new and distant surfaces can stay blurry a little longer.
  DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
  DM_DISPLAY_RES	choice	auto=Automatic,720=720p,1080=1080p,1440=1440p,2160=4K	auto	vi-res	Game	TV resolution	Higher renders more pixels: slower and warmer.	needs=DM_OPMODE=1
  DM_PRESENT_UPSCALE	choice	off=Standard,metalfx=MetalFX	off	always	Game	Upscaling	Uses more GPU time and can increase heat.
-@@ -36,6 +36,7 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
+@@ -36,6 +37,7 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
  DM_VIEWPORT_SCALE	range	0.60:1.00:0.05	1.00	platform:ios	Game	Picture size	Relative to Fit, in landscape.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_X	range	-1.00:1.00:0.25	0	platform:ios	Game	Horizontal position	Negative moves left; positive moves right.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negative moves up; positive moves down.	needs=DM_VIEWPORT_CUSTOM=1
@@ -2301,19 +2302,39 @@ index 0a62273a..88b2e83b 100644
      uint64_t fps_target_ptr;   // target rate at [main + fps_target_ptr] + fps_target_field (fps_target.py); 0 = none
      uint64_t lanoire_render_skip;   // native render-skip flag; the target field then holds L.A. Noire's clock in ticks/s
 diff --git a/dm/host/hle_uecvar.c b/dm/host/hle_uecvar.c
-index e575d5f1..1603aa9f 100644
+index e575d5f1..35384354 100644
 --- a/dm/host/hle_uecvar.c
 +++ b/dm/host/hle_uecvar.c
-@@ -18,7 +18,7 @@ uint64_t dm_ue_cvar(const char *name) {
+@@ -18,17 +18,17 @@ uint64_t dm_ue_cvar(const char *name) {
  // device profile sets it (DRAGON QUEST VII Reimagined: 200 on the Switch, 1000 on Windows) and the streaming manager reads it again whenever it changes. The host raises a smaller
  // value the game sets to the target, whenever the game sets it back; a larger one, or -1 (no pool size: the engine sizes its pool otherwise), stays. The profile key applies on the
  // Mac; on iOS only DM_UE_TEXTURE_POOL turns it on (Documents/env.txt), until an iPhone run shows the memory fits. DM_UE_TEXTURE_POOL=0 leaves the game's value
 -void dm_ue_cvar_tick(void) {
+-    static int state = -1, target, nlog; static uint64_t obj_off; static const char *src;
 +static void ue_pool_tick(void) {
-     static int state = -1, target, nlog; static uint64_t obj_off; static const char *src;
++    static int state = -1, target, nlog, lower; static uint64_t obj_off; static const char *src;
      if (!state) return;
      if (state < 0) {
-@@ -42,3 +42,49 @@ void dm_ue_cvar_tick(void) {
+         state = 0;
+         const char *e = getenv("DM_UE_TEXTURE_POOL");
+-        target = e ? atoi(e) : TARGET_OS_IPHONE ? 0 : DM_GAME_UE_TEXTURE_POOL; src = e ? "DM_UE_TEXTURE_POOL" : "game profile ue_texture_pool";
++        target = e ? atoi(e) : TARGET_OS_IPHONE ? 0 : DM_GAME_UE_TEXTURE_POOL; src = e ? "DM_UE_TEXTURE_POOL" : "game profile ue_texture_pool"; lower = e != NULL;
+         if (target <= 0) { if (DM_GAME_UE_TEXTURE_POOL) LOG("main: Unreal r.Streaming.PoolSize left as the game sets it (%s)", e ? src : "iOS without DM_UE_TEXTURE_POOL"); return; }
+         obj_off = dm_ue_cvar("r.Streaming.PoolSize");
+         if (!obj_off) { LOG("[RED] main: Unreal r.Streaming.PoolSize not found in main by the rewriter (ue_cvar.py; %s %d MB not applied)", src, target); return; }
+-        LOG("main: Unreal r.Streaming.PoolSize at main+%#llx, raised to %d MB (%s)", (unsigned long long)obj_off, target, src);
++        LOG("main: Unreal r.Streaming.PoolSize at main+%#llx, %s %d MB (%s)", (unsigned long long)obj_off, lower ? "set to" : "raised to", target, src);
+         state = 1;
+     }
+     uint8_t *base = NULL;
+@@ -37,8 +37,55 @@ void dm_ue_cvar_tick(void) {
+     if (!base || !rd((uint64_t)(uintptr_t)(base + obj_off + 0x10), &val, sizeof val) || !val) return;   // not created yet
+     for (int c = 0; c < 2; c++) {
+         int32_t cur, *p = (int32_t *)(uintptr_t)(val + 4 * (uint64_t)c);
+-        if (!rd((uint64_t)(uintptr_t)p, &cur, sizeof cur) || cur <= 0 || cur >= target) continue;
++        if (!rd((uint64_t)(uintptr_t)p, &cur, sizeof cur) || cur <= 0 || cur == target) continue;
++        if (cur > target && !lower) continue;   // the profile only raises the pool; DM_UE_TEXTURE_POOL (the launcher's Texture memory) sets it either way
+         dm_guest_write_prepare(p, sizeof *p); __atomic_store_n(p, target, __ATOMIC_RELAXED);
          if (nlog < 8) { nlog++; LOG("main: Unreal r.Streaming.PoolSize (%s thread) %d → %d MB (%s)", c ? "render" : "game", cur, target, src); }
      }
  }
@@ -2985,10 +3006,10 @@ index 513914b3..c9797b49 100644
 +}
 diff --git a/dm/ios/Sources/LauncherPersona.swift b/dm/ios/Sources/LauncherPersona.swift
 new file mode 100644
-index 00000000..23656e24
+index 00000000..e5488385
 --- /dev/null
 +++ b/dm/ios/Sources/LauncherPersona.swift
-@@ -0,0 +1,368 @@
+@@ -0,0 +1,400 @@
 +// A themed launcher for Persona 3 Reload (Launcher.swift LauncherView draws it when the app has dm/launcher_theme.txt saying "persona"; build_ipa.sh copies that file and
 +// dm/launcher_bg.jpg from the game profile). Same settings, saves and Play as the plain launcher; only the look differs. The picture fills the screen with blue shards drifting up
 +// through it; on the left, over the sky, the game's name, START and the basic settings as a column of slanted menu bars (a tap selects a bar and steps its setting, the selected
@@ -2996,6 +3017,7 @@ index 00000000..23656e24
 +// the plain launcher's full list in a sheet. Reduce Motion stills the shards, the sweep and the typing. Laid out on an 874 x 402 point canvas scaled to the screen, like LauncherRequiem.swift,
 +// whose settings helpers (requiemShown, requiemStep, requiemLit, requiemLocked) it shares.
 +import SwiftUI
++import SafariServices
 +import UIKit
 +
 +enum Persona {
@@ -3029,6 +3051,19 @@ index 00000000..23656e24
 +    /// Bars after the basic settings while there is room
 +    static let extraTags = ["DM_SCREEN_FILL", "DM_SHOW_FPS", "DM_MENU_BUTTON"]   // Frame generation is part of the Frame Rate bar (PersonaBoard.fpsModes)
 +    static let maxTags = 7
++    static let repo = "https://github.com/huzaifahshahid71-ops/Persona-3-reload-iOS"
++    /// Opens the repo in an in-app Safari sheet: LiveContainer can take over openURL, so that is only the fallback, and the link is copied if neither works
++    static func openRepo() {
++        guard let url = URL(string: repo) else { return }
++        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
++        var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController ?? scene?.windows.first?.rootViewController
++        while let p = top?.presentedViewController { top = p }
++        if let top {
++            let vc = SFSafariViewController(url: url); vc.modalPresentationStyle = .fullScreen
++            top.present(vc, animated: true); return
++        }
++        UIApplication.shared.open(url, options: [:]) { ok in if !ok { UIPasteboard.general.string = repo } }
++    }
 +    static let short: [String: String] = [
 +        "DM_OPMODE": "Console Mode", "DM_LANG": "Language", "DM_RUMBLE": "Rumble", "DM_FPS_TARGET": "Frame Rate", "DM_FRAMEGEN": "Frame Gen",
 +        "DM_RENDER_SCALE": "Resolution", "DM_SCREEN_FILL": "Screen", "DM_SHOW_FPS": "FPS Meter", "DM_METAL_HUD": "Perf HUD", "DM_MENU_BUTTON": "Menu Key",
@@ -3253,6 +3288,7 @@ index 00000000..23656e24
 +            menu.offset(x: 34, y: 170)
 +            calendar.frame(width: 220, alignment: .trailing).offset(x: 614, y: 20)
 +            note.frame(width: 330).offset(x: 504, y: 300)
++            github.frame(width: 330, alignment: .trailing).offset(x: 504, y: 268)
 +        }
 +    }
 +
@@ -3321,6 +3357,23 @@ index 00000000..23656e24
 +            }
 +            .shadow(color: Persona.navy.opacity(0.9), radius: 3)
 +        }
++    }
++
++    /// Above the note: the port's GitHub page, for source, updates and issue reports
++    private var github: some View {
++        Button(action: Persona.openRepo) {
++            HStack(spacing: 6) {
++                Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 10, weight: .bold))
++                Text("GITHUB").font(Persona.heavy(13)).tracking(1.5)
++            }
++            .foregroundStyle(Persona.ice)
++            .padding(.horizontal, 14).frame(height: 22)
++            .background(PersonaSlant(lean: 8).fill(Persona.navy.opacity(0.85)))
++            .overlay(PersonaSlant(lean: 8).stroke(Persona.cyan.opacity(0.5), lineWidth: 0.8))
++            .contentShape(Rectangle())
++        }
++        .buttonStyle(.plain)
++        .accessibilityLabel("Open the port's GitHub page")
 +    }
 +
 +    /// Bottom right: the selected setting's name and its note, typed out
@@ -5583,7 +5636,7 @@ index 7fbabb97..a3f7d92d 100644
      from nso_syms import defined
      from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 0c97cd8e..8e16ae1e 100644
+index 0c97cd8e..24238012 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
 @@ -136,6 +136,7 @@ DM_KEYS	switch	Scripted input: `<seconds or f<frame>>:<key>[+key][~hold or ~f<fr
@@ -5649,3 +5702,12 @@ index 0c97cd8e..8e16ae1e 100644
  DM_TEST_NO_METAL4	diagnostic	`=1` treats the GPU as one without Metal 4, as on a virtual Mac: the NVN layer starts only its classic part and drops every present
  DM_TEST_PRESENT_LAG	diagnostic	`=<every n>,<ms>[,<in a row>][;…]` sleeps that long before every nth present (and the ones after it in the run): a slow frame on demand
  DM_TEST_STUCK_DRAW	test	In t_pso_archive's SIGTERM and hand-over cases, holds a draw in the graphics layer (dm_gfx_enter with no leave) so the graceful exit's drain never returns
+@@ -525,7 +538,7 @@ DM_TOUCH_LOG	diagnostic	`=1` logs each touch-screen sample with touch points (sa
+ DM_T_DUMP	test	`tests/t_blend_zero.m` prints the red channel each draw stored, row by row
+ DM_UDC_SELFTEST	diagnostic	`=1` runs a start-up check of DontCare load and store on private depth-stencil and RGBA8 textures (clear, Load + DontCare, read back) and logs one result line
+ DM_UE_SHADERS	path	Folder of the Unreal shader code archives decoded by `uepak.py`, for `shader_split.py` (default `ue_shaders` beside the RomFS); needed when the RomFS has Unreal paks
+-DM_UE_TEXTURE_POOL	switch	Megabytes Unreal's texture streaming pool (`r.Streaming.PoolSize`) is raised to, overriding the profile's `ue_texture_pool`; `0` keeps the game's own pool. On iOS only this switch turns it on (`Documents/env.txt`)
++DM_UE_TEXTURE_POOL	player	Megabytes Unreal's texture streaming pool (`r.Streaming.PoolSize`) is raised to, overriding the profile's `ue_texture_pool`; `0` keeps the game's own pool. Set (`>0`) it also lowers the pool, which the profile never does. On iOS only this switch turns it on: the launcher's Texture memory (Unreal games whose rewriter found the variable) or `Documents/env.txt`
+ DM_UPSCALER	player	`metalfx` draws the game's own upscaler shaders (NDSR networks found by the shader map) with MetalFX's spatial scaler; `game` (the default) runs them; `ab` with `DM_AB=<frames>` draws it with MetalFX in every second phase (a measurement in one run)
+ DM_USER	player	Preselected local account slot (`1` to `8`, default `1`) for `OpenPreselectedUser` / `TryOpenPreselectedUser` and initial `GetLastOpenedUser` (`hle_account.c`, `hle_account_users.c`). Must be registered in `<DM_SAVE>.users` (otherwise falls back to `1`). The Mac and iOS launchers persist the choice in `account.user` and pass it as `DM_USER`
+ DM_VARIABLE_STEP	player	`1` (launcher: Variable frame rate, offered at the 60 fps target for a build the rewriter marks `FRAME_STEP_VARIABLE`: Breath of the Wild and Tears of the Kingdom): gameplay advances by the time each frame took instead of whole 60 Hz ticks, so heavy scenes run between 30 and 60 fps at game speed; movie playback, a fixed game interval, the thermal cap and the deterministic clock keep integer timing; needs `DM_FPS_TARGET=60` ([Fractional game time between whole-vsync holds](reference/frame-rate.md#fractional-game-time-between-whole-vsync-holds))
