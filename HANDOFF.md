@@ -55,6 +55,13 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
+## V4 (2026-12-13 20:15)
+
+Fixes for the three launcher bugs the user found on V3:
+1. **No render resolution slider:** `DM_RENDER_SCALE` was shown only for games with a per-game render-scale stub. For Unreal it now works through the engine's own variables. `ue_cvar.py` NAMES gained `r.ScreenPercentage`, `r.DynamicRes.OperationMode` and `r.DynamicRes.MaxScreenPercentage`. `dm.h` widened `ue_cvar` to 12 entries x 48-char names, since the last name is 32 chars. `hle_uecvar.c` `ue_render_scale_tick` multiplies the game's own value by the scale. settings.tsv shows the row for `fixups:RENDER_SCALE|fixups:UE_CVAR:r.ScreenPercentage`. settings.py gained `|` conditions, and `fixups_keys` now accepts `:` and `.` in keys. P3R runs dynamic resolution (OperationMode 2). On the Mac at 0.5, both percentages were written 100 → 50. The visual change has not been confirmed (only the intro movie was reachable without a controller).
+2. **30 fps still showed 60:** the Persona board showed only 6 bars, so Frame Gen (default on) never appeared. Now there is one Frame Rate bar cycling 30 FPS → 30 + FRAME GEN → 60 FPS, and 7 bars. Launcher `apply()` also now turns off a hidden sub-setting (Frame gen with 60 fps). On the Mac, `DM_FPS_TARGET=30 DM_FRAMEGEN=0` holds 30.0 fps.
+3. **Fullscreen zoom/stretch showed 16:9:** front_ios.m laid the game view out at 16:9 (dm_layout aspect fit), so the drawable was 16:9. Now the landscape overlay view takes the whole screen for zoom/stretch. DmGamepad pushGame maps touches onto the cropped picture for zoom.
+
 ## V3 (2026-12-12 23:13)
 
 `app-env.txt` no longer sets DM_FPS_TARGET / DM_FRAMEGEN: a value from an env file is **fixed** in the launcher (DM_ENV_FILE_KEYS),
