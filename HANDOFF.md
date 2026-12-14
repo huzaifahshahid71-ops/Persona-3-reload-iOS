@@ -55,6 +55,15 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
+## V6 (2026-12-14 22:28)
+
+- **Touch controls redesigned** (theme 3, `DmGamepad.m`): white-ish round glass buttons with thin rims, gloss streaks, icon + label. Right cluster ATTACK (Y, largest), TALK (A), PERSONA (X), BACK (B), DASH (ZR); bottom-centre bar MENU (+), MAP (L), NAVI (−) with slanted end ticks; stick ring with chevrons and a Persona mask on the knob. ZL, R, L3/R3, D-pad unchanged. Button roles are a best guess from PC/console guides, not checked against the Switch prompts.
+- **Control color**: in-game menu › Touch controls › Color (White default, Silver, Cyan, Blue, Red, Gold, Pink, Green), saved per game as `DmPadColor`; Reset restores white. C bridge `dm_pad_color*` in `DmGameMenu.h`.
+- **ALL SETTINGS** is a Persona-styled page (`PersonaAllSettings` in `LauncherPersona.swift`): section tabs, slanted rows, changed-from-default dot, side panel with note, chips or slider, DEFAULT. MORE opens the old sheet (account, cloud saves).
+- **Memory**: tester logs (iPhone 15) showed growth is the game's GPU pools (193 → 305 pools, +1.2 GB), not the shader library (45 MB copied). New **Texture detail** (`DM_UE_MIP_BIAS` Full/Reduced/Low → `r.Streaming.MipBias` kept at least that value, `ue_mip_bias_tick` in `hle_uecvar.c`; cvar added to `ue_cvar.py`). **Texture memory** now goes down to 100 MB (500/400/300/200/100).
+- Mac check (no Mac shader library, logic only): PoolSize 2000 → 100 MB and MipBias 0 → 1 on both threads. Rewriter found MipBias at main+0x85f6678. 1 of 32,286 iOS shaders failed (same as before).
+- Suggested for iPhone 15 testers: Texture detail Reduced + Texture memory 500 MB.
+
 ## V5 (2026-12-13 20:44)
 
 - **Texture memory** (launcher, under ALL SETTINGS; iOS only): `DM_UE_TEXTURE_POOL` = Game's own / 1500 / 1000 / 700 MB. P3R asks for a 2000 MB `r.Streaming.PoolSize`. `hle_uecvar.c` `ue_pool_tick` now also lowers it when the env/launcher sets it (the profile still only raises). On the Mac title screen 800 MB kept the footprint at 3.15 GB vs 3.5 GB default. Meant for 6 GB phones (regular iPhone 15). Phone V4 log at 0.5 render scale: 2.72 GB footprint at frame 2700.

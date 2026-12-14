@@ -100,7 +100,7 @@ index 68fe3197..42968746 100644
  
  
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 9d99958b..3d1afdac 100644
+index 9d99958b..acb1cb76 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -7,7 +7,7 @@
@@ -112,17 +112,18 @@ index 9d99958b..3d1afdac 100644
  #             mac-mic: a Mac app whose modules import a supported audio input open (polling or event-based InputStream, or legacy AudioIn);
  #             vi-hdr: main or an NRO imports nn::vi::QueryDisplayHdrStatus, as loader.c dm_game_imports reads them (the game can render HDR itself; HDR's Game's HDR is listed only with it);
  #             vi-res: main or an NRO imports nn::vi::QueryDisplayBufferMaxResolution, or nn::vi::ListDisplays / nn::oe::GetDefaultDisplayResolution on a Switch 2 SDK (spec: Ounce in sdk / subsdk*, as loader.c dm_sdk_ounce reads them);
-@@ -21,7 +21,8 @@ DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120
+@@ -21,7 +21,9 @@ DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120
  DM_VARIABLE_STEP	toggle	-	0	fixups:FRAME_STEP_VARIABLE	Game	Variable frame rate	Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps.	needs=DM_FPS_TARGET=60
  DM_FRAMEGEN	toggle	-	0	gfxapi:nvn	Game	Frame generation	Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.	needs=DM_FPS_TARGET=30
  DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
 -DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
 +DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE|fixups:UE_CVAR:r.ScreenPercentage	Game	Render scale		level=basic
-+DM_UE_TEXTURE_POOL	choice	0=Game's own,1500=1500 MB,1000=1000 MB,700=700 MB	0	platform:ios&fixups:UE_CVAR:r.Streaming.PoolSize	Game	Texture memory	How much texture detail the game keeps loaded. Lower helps phones with 6 GB of memory or less avoid being closed by iOS; new and distant surfaces can stay blurry a little longer.
++DM_UE_TEXTURE_POOL	choice	0=Game's own,1500=1500 MB,1000=1000 MB,700=700 MB,500=500 MB,400=400 MB,300=300 MB,200=200 MB,100=100 MB	0	platform:ios&fixups:UE_CVAR:r.Streaming.PoolSize	Game	Texture memory	How much texture detail the game keeps loaded. Lower helps phones with 6 GB of memory or less avoid being closed by iOS; new and distant surfaces can stay blurry a little longer.
++DM_UE_MIP_BIAS	choice	0=Full,1=Reduced,2=Low	0	platform:ios&fixups:UE_CVAR:r.Streaming.MipBias	Game	Texture detail	Leaves the sharpest level out of the game's textures: Reduced keeps about a quarter of their memory, Low a sixteenth. The biggest memory saving for phones that iOS closes after a few minutes; surfaces look softer up close.
  DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
  DM_DISPLAY_RES	choice	auto=Automatic,720=720p,1080=1080p,1440=1440p,2160=4K	auto	vi-res	Game	TV resolution	Higher renders more pixels: slower and warmer.	needs=DM_OPMODE=1
  DM_PRESENT_UPSCALE	choice	off=Standard,metalfx=MetalFX	off	always	Game	Upscaling	Uses more GPU time and can increase heat.
-@@ -36,6 +37,7 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
+@@ -36,6 +38,7 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
  DM_VIEWPORT_SCALE	range	0.60:1.00:0.05	1.00	platform:ios	Game	Picture size	Relative to Fit, in landscape.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_X	range	-1.00:1.00:0.25	0	platform:ios	Game	Horizontal position	Negative moves left; positive moves right.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negative moves up; positive moves down.	needs=DM_VIEWPORT_CUSTOM=1
@@ -2302,7 +2303,7 @@ index 0a62273a..88b2e83b 100644
      uint64_t fps_target_ptr;   // target rate at [main + fps_target_ptr] + fps_target_field (fps_target.py); 0 = none
      uint64_t lanoire_render_skip;   // native render-skip flag; the target field then holds L.A. Noire's clock in ticks/s
 diff --git a/dm/host/hle_uecvar.c b/dm/host/hle_uecvar.c
-index e575d5f1..35384354 100644
+index e575d5f1..ca240293 100644
 --- a/dm/host/hle_uecvar.c
 +++ b/dm/host/hle_uecvar.c
 @@ -18,17 +18,17 @@ uint64_t dm_ue_cvar(const char *name) {
@@ -2327,7 +2328,7 @@ index e575d5f1..35384354 100644
          state = 1;
      }
      uint8_t *base = NULL;
-@@ -37,8 +37,55 @@ void dm_ue_cvar_tick(void) {
+@@ -37,8 +37,83 @@ void dm_ue_cvar_tick(void) {
      if (!base || !rd((uint64_t)(uintptr_t)(base + obj_off + 0x10), &val, sizeof val) || !val) return;   // not created yet
      for (int c = 0; c < 2; c++) {
          int32_t cur, *p = (int32_t *)(uintptr_t)(val + 4 * (uint64_t)c);
@@ -2382,14 +2383,49 @@ index e575d5f1..35384354 100644
 +    }
 +}
 +
-+void dm_ue_cvar_tick(void) { ue_pool_tick(); ue_render_scale_tick(); }
++// Texture detail (DM_UE_MIP_BIAS, the launcher's Texture detail, 0 to 3): r.Streaming.MipBias, the mip levels Unreal's texture streamer leaves out of every streamed texture.
++// One level is a quarter of a texture's memory, so 1 keeps about a quarter of what the streamer would load, and the pool's memory goes further. The streamer reads the variable at
++// each update; the game's scalability may write it (sg.TextureQuality), so each copy (game thread, render thread) is kept at least the player's value. 0, unset, or a main without it leaves the game's
++static void ue_mip_bias_tick(void) {
++    static int state = -1, nlog; static float target; static uint64_t off;
++    if (!state) return;
++    if (state < 0) {
++        state = 0;
++        const char *e = getenv("DM_UE_MIP_BIAS"); if (!e) return;
++        char *end; float b = strtof(e, &end);
++        if (end == e || *end || !(b >= 0.0f && b <= 3.0f)) { LOG("[RED] DM_UE_MIP_BIAS=%s: takes 0 to 3; keeping the game's texture detail", e); return; }
++        if (b <= 0.0f) return;
++        if (!(off = dm_ue_cvar("r.Streaming.MipBias"))) { LOG("[RED] main: Unreal r.Streaming.MipBias not found by the rewriter (ue_cvar.py): DM_UE_MIP_BIAS=%s not applied", e); return; }
++        target = b; state = 1;
++        LOG("main: Unreal r.Streaming.MipBias at main+%#llx, kept at least %g (DM_UE_MIP_BIAS)", (unsigned long long)off, b);
++    }
++    uint8_t *base = NULL;
++    for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) base = g_mod[i].base;
++    uint64_t val;
++    if (!base || !rd((uint64_t)(uintptr_t)(base + off + 0x10), &val, sizeof val) || !val) return;   // not created yet
++    for (int c = 0; c < 2; c++) {
++        float cur, *p = (float *)(uintptr_t)(val + 4 * (uint64_t)c);
++        if (!rd((uint64_t)(uintptr_t)p, &cur, sizeof cur) || !(cur >= -16.0f && cur < target)) continue;   // not a sane float, or the game's is already at least ours
++        dm_guest_write_prepare(p, sizeof *p); __atomic_store_n((uint32_t *)p, *(uint32_t *)&target, __ATOMIC_RELAXED);
++        if (nlog < 8) { nlog++; LOG("main: Unreal r.Streaming.MipBias (%s thread) %g → %g (DM_UE_MIP_BIAS)", c ? "render" : "game", cur, target); }
++    }
++}
++
++void dm_ue_cvar_tick(void) { ue_pool_tick(); ue_render_scale_tick(); ue_mip_bias_tick(); }
 +
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 2422aca5..8c93f198 100644
+index 2422aca5..3c75a147 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -22,6 +22,7 @@ int dm_pad_opacity(void);   // 25, 50, 75 or 100 (percent)
+@@ -20,8 +20,14 @@ int dm_pad_scale(void);   // 80, 100 or 120 (percent)
+ void dm_pad_scale_set(int pct);
+ int dm_pad_opacity(void);   // 25, 50, 75 or 100 (percent)
  void dm_pad_opacity_set(int pct);
++int dm_pad_color(void);   // the touch controls' colour (persona theme), an index below dm_pad_color_count; -1 when the theme has no colours
++int dm_pad_color_count(void);
++const char *dm_pad_color_name(int i);
++unsigned dm_pad_color_rgb(int i);   // 0xRRGGBB, for the menu's swatches
++void dm_pad_color_set(int i);   // saved per game
  bool dm_pad_custom_changed(void);   // any touch customization differs from default
  void dm_pad_custom_reset(void);   // restores all touch customizations to defaults
 +void dm_pad_edit_begin(void);   // DmGamepad.m: Edit controls: drag and pinch the touch controls, with opacity, Reset and Done; saved per game
@@ -2397,23 +2433,46 @@ index 2422aca5..8c93f198 100644
  bool dm_setting_live(const char *env, const char *value);   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
  #ifdef __cplusplus
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index c63b599c..09a0574a 100644
+index c63b599c..1fdef43b 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -252,6 +252,8 @@ @implementation DmGamepad {
+@@ -252,6 +252,10 @@ @implementation DmGamepad {
      uint64_t _faceBits, _dpadBits, _btnBits;
      NSMapTable<UITouch *, NSNumber *> *_faceOf;    // which keys each touch on the diamond currently holds
      CAShapeLayer *_key[B_N]; CATextLayer *_label[B_N];   // one layer per key
 +    BOOL _editing; int _editGroup; CGPoint _editFrom, _editOff0; CGFloat _editDist0, _editScale0; UIView *_editBar; UISlider *_editAlpha;   // Edit controls
++    CAShapeLayer *_gloss[B_N], *_deco, *_emblem;   // the persona theme: glass streaks per key; the bottom bar's line and the stick's chevrons; the mask on the stick knob
++    int _padColor;                                 // the persona theme's colour (Touch controls › Color), an index into pc_rgb
 +    CAShapeLayer *_icon[B_N];                      // the devil theme (DM_GAME_TOUCH_THEME): a line icon per key that has an action, its letter then a small tag
      CAShapeLayer *_ring, *_knob;                   // the left stick (the right one is not drawn)
      DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
      DmMenuMode _menuMode;                          // DM_MENU_BUTTON: dim (25% idle), fade (0% until touch), off (hidden)
-@@ -278,10 +280,12 @@ @implementation DmGamepad {
+@@ -278,10 +282,33 @@ @implementation DmGamepad {
  }
  
  static UIColor *k_idle, *k_on, *k_line, *k_ringFill, *k_text, *k_textOn;
 +static UIColor *k_glow, *k_tag;   // the devil theme: the crimson glow of a pressed key, the letter tags' fill
++// The persona theme's colours (Touch controls › Color): white glass by default, or an accent the rims, icons, pressed fill and glow take. Saved per game
++enum { PC_N = 8 };
++static NSString *const k_color_key = @"DmPadColor";
++static const char *const pc_names[PC_N] = {"White", "Silver", "Cyan", "Blue", "Red", "Gold", "Pink", "Green"};
++static const uint8_t pc_rgb[PC_N][3] = {{244, 247, 252}, {176, 186, 200}, {92, 214, 255}, {70, 130, 255}, {240, 64, 76}, {242, 198, 92}, {255, 122, 196}, {96, 224, 150}};
++static UIColor *k_gloss;
++static void persona_palette(int i) {
++    if (i < 0 || i >= PC_N) i = 0;
++    CGFloat r = pc_rgb[i][0] / 255.0, g = pc_rgb[i][1] / 255.0, b = pc_rgb[i][2] / 255.0;
++    BOOL light = 0.299 * r + 0.587 * g + 0.114 * b > 0.6;
++    k_idle = [UIColor colorWithRed:r * 0.2 green:g * 0.2 blue:b * 0.22 + 0.04 alpha:0.34];   // dark tinted glass: reads over bright and dark scenes
++    k_ringFill = [UIColor colorWithRed:r * 0.2 green:g * 0.2 blue:b * 0.22 + 0.04 alpha:0.2];
++    k_line = [UIColor colorWithRed:r green:g blue:b alpha:0.9];
++    k_text = [UIColor colorWithRed:0.7 + 0.3 * r green:0.7 + 0.3 * g blue:0.7 + 0.3 * b alpha:0.96];
++    k_on = [UIColor colorWithRed:r green:g blue:b alpha:0.8];
++    k_textOn = light ? [UIColor colorWithRed:0.04 green:0.07 blue:0.14 alpha:1] : UIColor.whiteColor;
++    k_glow = [UIColor colorWithRed:r green:g blue:b alpha:1];
++    k_tag = [UIColor colorWithRed:r * 0.1 green:g * 0.1 blue:b * 0.12 alpha:0.9];
++    k_gloss = [UIColor colorWithWhite:1 alpha:0.45];
++}
++#define PERSONA (DM_GAME_TOUCH_THEME == 3)
  static CAShapeLayer *shape(CALayer *parent) {
      CAShapeLayer *l = [CAShapeLayer layer];
      l.fillColor = k_idle.CGColor; l.strokeColor = k_line.CGColor; l.lineWidth = 1.5;
@@ -2422,7 +2481,7 @@ index c63b599c..09a0574a 100644
      [parent addSublayer:l]; return l;
  }
  static CATextLayer *label(CALayer *parent, NSString *s) {
-@@ -306,6 +310,29 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
+@@ -306,6 +333,41 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      *out = CGPointMake(x, y);
      return YES;
  }
@@ -2448,11 +2507,23 @@ index c63b599c..09a0574a 100644
 +    [NSUserDefaults.standardUserDefaults setObject:d forKey:k_custom_key];
 +}
 +static void custom_reset(void) { for (int g = 0; g < G_N; g++) { g_goff[g] = CGPointZero; g_gscale[g] = 1; } g_galpha = 1; [NSUserDefaults.standardUserDefaults removeObjectForKey:k_custom_key]; }
-+static int dropGroup(int b) { return b == B_ZR || b == B_R || b == B_RS ? G_RIGHT : G_LEFT; }
++static int dropGroup(int b) {
++    if (PERSONA && b == B_ZR) return G_FACE;   // persona: Dash sits in the face cluster, Map on the bottom bar
++    if (PERSONA && b == B_L) return G_PILLS;
++    return b == B_ZR || b == B_R || b == B_RS ? G_RIGHT : G_LEFT;
++}
++// ---- The persona theme (Persona 3 Reload, profile touch_theme persona): the face keys a cluster of round keys of their own sizes around the biggest (Attack), Dash (ZR) above it,
++// and Menu (+), Map (L), Navi (−) on a bar at the bottom centre; each key a line icon over its action's name, like the game's own HUD. The action by position, as the game's
++// Switch prompts: Y (left) attack, A (right) talk / confirm, B (bottom) back, X (top) Persona / camp menu, ZR dash, L map. ZL, R, L3 / R3, the sticks and the D-pad stay
++static const struct { CGFloat x, y, r; } pk_face[4] = {[B_A] = {-92, 4, 30}, [B_B] = {-150, 30, 24}, [B_X] = {-62, -74, 30}, [B_Y] = {0, 0, 40}};   // by slot: offset from the cluster centre (Attack) and radius, in u
++static const CGFloat PK_X = 72, PK_Y = 70,                  // the cluster centre from the outer edge and the bottom
++    PK_DASH_X = 16, PK_DASH_Y = -94, PK_DASH_R = 24,       // Dash: offset from the cluster centre, radius
++    PK_BAR_Y = 30, PK_BAR_DX = 66, PK_BAR_R = 21;          // the bottom bar: centre from the bottom, key spacing, key radius
++static NSString *const pk_names[B_N] = {[B_A] = @"TALK", [B_B] = @"BACK", [B_X] = @"PERSONA", [B_Y] = @"ATTACK", [B_ZR] = @"DASH", [B_L] = @"MAP", [B_PLUS] = @"MENU", [B_MINUS] = @"NAVI"};
  
  - (instancetype)initWithFrame:(CGRect)f {
      if ((self = [super initWithFrame:f])) {
-@@ -321,11 +348,26 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -321,11 +383,23 @@ - (instancetype)initWithFrame:(CGRect)f {
          }
          _owner = [NSMapTable strongToStrongObjectsMapTable]; _faceOf = [NSMapTable strongToStrongObjectsMapTable];
          _textEditing = [NSHashTable weakObjectsHashTable];
@@ -2470,16 +2541,13 @@ index c63b599c..09a0574a 100644
 +                    k_idle = DEVIL(14, 20, 26, 0.55); k_tag = DEVIL(4, 7, 10, 0.9); k_on = DEVIL(150, 14, 18, 0.82); k_line = DEVIL(176, 30, 32, 0.78);
 +                    k_ringFill = DEVIL(4, 7, 10, 0.25); k_text = DEVIL(226, 220, 204, 0.9); k_textOn = DEVIL(255, 244, 214, 1); k_glow = DEVIL(226, 36, 36, 1);
 +                }
-+                if (DM_GAME_TOUCH_THEME == 3) {   // persona (Persona 3 Reload): deep navy glass, cyan rims, white letters; a pressed key fills cobalt blue under a cyan glow. Matches the launcher (LauncherPersona.swift)
-+                    k_idle = DEVIL(6, 22, 58, 0.55); k_tag = DEVIL(2, 10, 30, 0.9); k_on = DEVIL(24, 92, 230, 0.85); k_line = DEVIL(92, 214, 255, 0.85);
-+                    k_ringFill = DEVIL(6, 22, 58, 0.25); k_text = DEVIL(240, 248, 255, 0.95); k_textOn = DEVIL(255, 255, 255, 1); k_glow = DEVIL(92, 214, 255, 1);
-+                }
++                if (PERSONA) persona_palette(0);   // persona (Persona 3 Reload): white glass by default (persona_palette); the player's colour is applied after the saved choices load
 +                #undef DEVIL
 +            }
          });
          _controls = [CALayer layer]; [self.layer addSublayer:_controls];
          _ring = shape(_controls); _ring.fillColor = k_ringFill.CGColor;
-@@ -336,6 +378,10 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -336,6 +410,10 @@ - (instancetype)initWithFrame:(CGRect)f {
          for (int b = 0; b < B_N; b++) {
              _key[b] = shape(_controls);
              if (names[b]) _label[b] = label(_key[b], names[b]);   // the D-pad arms carry no label
@@ -2490,7 +2558,53 @@ index c63b599c..09a0574a 100644
          }
          _menu = [DmMenuButton buttonWithType:UIButtonTypeCustom];
          _menu.backgroundColor = k_idle; _menu.layer.borderColor = k_line.CGColor; _menu.layer.borderWidth = 1.5;
-@@ -441,12 +487,9 @@ - (void)saveShowPrefs {
+@@ -350,6 +428,16 @@ - (instancetype)initWithFrame:(CGRect)f {
+             _menuMoved = YES;
+         }
+         [self loadCustomPrefs];
++        if (PERSONA) {
++            persona_palette(_padColor);
++            _deco = [CAShapeLayer layer]; _deco.fillColor = nil; _deco.lineWidth = 1.5; _deco.lineCap = kCALineCapRound; _deco.lineJoin = kCALineJoinRound;
++            [_controls insertSublayer:_deco atIndex:0];   // behind the keys
++            _emblem = [CAShapeLayer layer]; _emblem.fillColor = nil; _emblem.lineWidth = 1.6; _emblem.lineCap = kCALineCapRound; _emblem.lineJoin = kCALineJoinRound;
++            [_knob addSublayer:_emblem];
++            for (int b = 0; b < B_N; b++) if (_icon[b]) {
++                CAShapeLayer *g = [CAShapeLayer layer]; g.fillColor = nil; g.lineWidth = 1.4; g.lineCap = kCALineCapRound; [_key[b] addSublayer:g]; _gloss[b] = g;
++            }
++        }
+         _menu.menu = CFBridgingRelease(dm_game_menu()); _menu.showsMenuAsPrimaryAction = YES;
+         UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragMenu:)];
+         pan.maximumNumberOfTouches = 1;
+@@ -403,8 +491,18 @@ - (BOOL)customOffered { return !_padOff && !_tap; }
+ - (BOOL)swapFace { return _swapFace; }
+ - (int)padScale { return _padScale; }
+ - (int)padOpacity { return _padOpacity; }
++- (int)padColor { return PERSONA ? _padColor : -1; }
++- (void)setPadColor:(int)i {
++    if (!PERSONA || i < 0 || i >= PC_N || i == _padColor) return;
++    _padColor = i; persona_palette(i);
++    if (!_ignoreSaved) {
++        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
++        if (i) [d setInteger:i forKey:k_color_key]; else [d removeObjectForKey:k_color_key];
++    }
++    [self applyOpacity];
++}
+ - (BOOL)customChanged {
+-    if (_swapFace || _padScale != 100 || _padOpacity != 100) return YES;
++    if (_swapFace || _padScale != 100 || _padOpacity != 100 || _padColor) return YES;
+     for (int c = 0; c < P_N; c++) if (_hidden[c]) return YES;
+     return NO;
+ }
+@@ -413,6 +511,8 @@ - (void)loadCustomPrefs {
+     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+     id swap = [d objectForKey:k_swap_face_key];
+     if ([swap isKindOfClass:NSNumber.class]) _swapFace = [swap boolValue];
++    int color = 0;
++    if (PERSONA && isExactInt([d objectForKey:k_color_key], &color) && color >= 0 && color < PC_N) _padColor = color;
+     id sc = [d objectForKey:k_scale_key];
+     int sci = 0;
+     if (isExactInt(sc, &sci) && validScale(sci)) _padScale = sci;
+@@ -441,18 +541,22 @@ - (void)saveShowPrefs {
  }
  - (void)applyOpacity {   // scale each leaf layer's colors directly so _controls.opacity stays 1 (no full-screen off-screen compositing pass)
      CGFloat op = _padOpacity / 100.0;
@@ -2506,9 +2620,44 @@ index c63b599c..09a0574a 100644
      float sh = (float)(0.2 * op);
      [CATransaction begin]; [CATransaction setDisableActions:YES];
      _ring.fillColor = _cRingFill.CGColor; _ring.strokeColor = _cLine.CGColor; _ring.shadowOpacity = sh;
-@@ -570,9 +613,10 @@ - (CGPoint)portraitThumbCenter:(BOOL)right {
+     _knob.strokeColor = _cLine.CGColor; _knob.shadowOpacity = sh;
+     ((CAShapeLayer *)_knob.sublayers.firstObject).strokeColor = _cLine.CGColor;
+     for (int b = 0; b < B_N; b++) { _key[b].strokeColor = _cLine.CGColor; _key[b].shadowOpacity = sh; }
++    if (PERSONA) {   // the player's colour: the glow, the glass streaks, the bar and chevrons, the menu button
++        CGColorRef gloss = [k_gloss colorWithAlphaComponent:CGColorGetAlpha(k_gloss.CGColor) * op].CGColor;
++        for (int b = 0; b < B_N; b++) { _key[b].shadowColor = k_glow.CGColor; _gloss[b].strokeColor = gloss; }
++        _ring.shadowColor = _knob.shadowColor = k_glow.CGColor;
++        _deco.strokeColor = _cLine.CGColor;
++        _menu.backgroundColor = k_idle; _menu.layer.borderColor = k_line.CGColor; _menu.tintColor = k_text;
++    }
+     [CATransaction commit];
+     [self refresh];
+ }
+@@ -499,9 +603,10 @@ - (void)resetCustomPrefs {
+     _swapFace = NO;
+     memset(_hidden, 0, sizeof _hidden);
+     _padScale = 100; _padOpacity = 100;
++    if (PERSONA) { _padColor = 0; persona_palette(0); }
+     if (!_ignoreSaved) {
+         NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+-        for (NSString *k in @[k_swap_face_key, k_show_key, k_scale_key, k_opacity_key]) [d removeObjectForKey:k];
++        for (NSString *k in @[k_swap_face_key, k_show_key, k_scale_key, k_opacity_key, k_color_key]) [d removeObjectForKey:k];
+     }
+     [self applyOpacity]; [self applyLayout]; [self setNeedsLayout];
+ }
+@@ -509,6 +614,7 @@ - (void)applyLayout {   // show / hide controls for Tap mode and per-control tog
+     [CATransaction begin]; [CATransaction setDisableActions:YES];
+     for (int b = 0; b < B_N; b++) _key[b].hidden = _tap || (b >= B_LEFT ? !self.dpadOn : (isClick(b) && !self.stickClicksOn));
+     _ring.hidden = _knob.hidden = _tap || !self.leftStickOn;
++    _deco.hidden = _tap;
+     [CATransaction commit];
+ }
+ - (BOOL)tapMode { return _tap; }
+@@ -569,13 +675,24 @@ - (CGPoint)portraitThumbCenter:(BOOL)right {
+ }
  - (CGPoint)faceCenter { CGRect s = self.corner; CGFloat u = self.u;
      if (self.portraitControls) return [self portraitThumbCenter:YES];
++    if (PERSONA) { CGFloat edge = _layout.separated ? 44 * u : 0; return [self shift:side(s, 1, MAX(PK_X * u, edge), CGRectGetMaxY(s) - MAX(PK_Y * u, edge)) group:G_FACE]; }
      CGFloat edge = _layout.separated ? self.faceGap + self.faceHitR : 0;
 -    return side(s, 1, MAX(K_FACE_X * u, edge), CGRectGetMaxY(s) - MAX(K_PAD_Y * u, edge)); }
 -- (CGFloat)faceGap { return K_FACE_GAP * self.u; }
@@ -2518,9 +2667,22 @@ index c63b599c..09a0574a 100644
 +- (CGFloat)faceGap { return K_FACE_GAP * self.u * g_gscale[G_FACE]; }
 +- (CGFloat)faceR { return K_FACE_R * self.u * g_gscale[G_FACE]; }
  - (CGFloat)faceHitR { return MAX(self.faceR * 1.25, _layout.separated ? 22 : 0); }
++- (int)faceSlot:(int)b { return _swapFace ? b ^ 1 : b; }   // B_A(0)<->B_B(1), B_X(2)<->B_Y(3): Switch positions <-> Xbox positions
++- (CGFloat)faceRFor:(int)b { return PERSONA ? pk_face[[self faceSlot:b]].r * self.u * g_gscale[G_FACE] : self.faceR; }
++- (CGFloat)faceGrab:(CGPoint)p {   // the face keys' grab: distance / grab radius (<= 1 takes the touch). Persona: near a key only, so the right stick keeps the space between them
++    if (!PERSONA) return dist(p, self.faceCenter) / (self.faceGap + MAX(self.faceR * 1.6, self.faceHitR));
++    CGFloat best = CGFLOAT_MAX;
++    for (int b = B_A; b <= B_Y; b++) best = MIN(best, dist(p, [self facePos:b]) / MAX([self faceRFor:b] * 1.3, _layout.separated ? 22 : 0));
++    return best;
++}
  - (CGPoint)facePos:(int)b { CGPoint c = self.faceCenter; CGFloat g = self.faceGap;
-     if (_swapFace) b ^= 1;   // B_A(0)<->B_B(1), B_X(2)<->B_Y(3): Switch positions <-> Xbox positions
-@@ -584,10 +628,10 @@ - (CGPoint)stickHome {
+-    if (_swapFace) b ^= 1;   // B_A(0)<->B_B(1), B_X(2)<->B_Y(3): Switch positions <-> Xbox positions
++    if (PERSONA) { int f = [self faceSlot:b]; CGFloat k = self.u * g_gscale[G_FACE]; return CGPointMake(c.x + pk_face[f].x * k, c.y + pk_face[f].y * k); }
++    b = [self faceSlot:b];
+     switch (b) { case B_A: return CGPointMake(c.x + g, c.y); case B_B: return CGPointMake(c.x, c.y + g); case B_X: return CGPointMake(c.x, c.y - g); default: return CGPointMake(c.x - g, c.y); } }
+ - (CGPoint)stickHome {
+     if (self.portraitControls) {
+@@ -584,10 +701,10 @@ - (CGPoint)stickHome {
          return p;
      }
      CGRect s = self.corner;
@@ -2533,7 +2695,7 @@ index c63b599c..09a0574a 100644
  - (BOOL)inRightArea:(CGPoint)p { CGRect b = _layout.controls; return p.x >= CGRectGetMaxX(b) - b.size.width * K_RSWIPE; }
  - (CGPoint)dpadCenter {
      if (self.portraitControls) {
-@@ -597,19 +641,19 @@ - (CGPoint)dpadCenter {
+@@ -597,19 +714,29 @@ - (CGPoint)dpadCenter {
      }
      if (!self.leftStickOn) return self.stickHome;   // D-pad-only: sit in the bottom-left thumb corner
      CGRect s = self.corner; CGFloat u = self.u;
@@ -2544,23 +2706,51 @@ index c63b599c..09a0574a 100644
 +- (CGFloat)dpadR { return (self.leftStickOn ? K_DPAD_R : K_STICK_R) * self.u * g_gscale[G_DPAD]; }
  static BOOL isDrop(int b) { return b == B_ZL || b == B_L || b == B_ZR || b == B_R; }
  static BOOL isClick(int b) { return b == B_LS || b == B_RS; }
++- (CGPoint)barPos:(int)i {   // persona: the bottom bar, i = 0 Menu (+), 1 Map (L), 2 Navi (−)
++    CGRect s = self.safe; CGFloat u = self.u;
++    CGPoint c = CGPointMake(CGRectGetMidX(s) + g_goff[G_PILLS].x * u, CGRectGetMaxY(s) - MAX(PK_BAR_Y * u, _layout.separated ? 22 : 0) + g_goff[G_PILLS].y * u);
++    return CGPointMake(c.x + (i - 1) * PK_BAR_DX * u * g_gscale[G_PILLS], c.y);
++}
++- (CGFloat)barR { return PK_BAR_R * self.u * g_gscale[G_PILLS]; }
  - (CGPoint)dropCenter:(int)b { CGRect s = self.safe; CGFloat u = self.u; BOOL z = b == B_ZL || b == B_ZR;
++    if (PERSONA && b == B_ZR) { CGPoint c = self.faceCenter; CGFloat k = u * g_gscale[G_FACE]; return CGPointMake(c.x + PK_DASH_X * k, c.y + PK_DASH_Y * k); }
++    if (PERSONA && b == B_L) return [self barPos:1];
      CGFloat edge = _layout.separated ? 22 : 0;
 -    return side(s, b == B_ZR || b == B_R, MAX((z ? K_ZL_X : K_L_X) * u, edge), CGRectGetMinY(s) + MAX((z ? K_ZL_Y : K_L_Y) * u, edge)); }
 -- (CGFloat)dropR:(int)b { return (b == B_ZL || b == B_ZR ? K_ZL_R : K_L_R) * self.u; }
 +    return [self shift:side(s, b == B_ZR || b == B_R, MAX((z ? K_ZL_X : K_L_X) * u, edge), CGRectGetMinY(s) + MAX((z ? K_ZL_Y : K_L_Y) * u, edge)) group:dropGroup(b)]; }
-+- (CGFloat)dropR:(int)b { return (b == B_ZL || b == B_ZR ? K_ZL_R : K_L_R) * self.u * g_gscale[dropGroup(b)]; }
++- (CGFloat)dropR:(int)b { if (PERSONA && b == B_ZR) return PK_DASH_R * self.u * g_gscale[G_FACE]; if (PERSONA && b == B_L) return self.barR; return (b == B_ZL || b == B_ZR ? K_ZL_R : K_L_R) * self.u * g_gscale[dropGroup(b)]; }
  - (CGPoint)clickCenter:(int)b { CGRect s = self.safe; CGFloat u = self.u; CGFloat edge = _layout.separated ? 22 : 0;
 -    return side(s, b == B_RS, MAX(K_CLICK_X * u, edge), CGRectGetMinY(s) + MAX(K_ZL_Y * u, edge)); }
 -- (CGRect)pillRect:(int)b { CGRect s = self.safe; CGFloat u = self.u, w = K_PILL_W * u, h = K_PILL_H * u;
 -    CGPoint c = CGPointMake(CGRectGetMidX(s) + (b == B_PLUS ? K_PILL_DX : -K_PILL_DX) * u, CGRectGetMinY(s) + MAX(K_PILL_Y * u, _layout.separated ? 14 : 0));   // − on the left, + on the right
 +    return [self shift:side(s, b == B_RS, MAX(K_CLICK_X * u, edge), CGRectGetMinY(s) + MAX(K_ZL_Y * u, edge)) group:dropGroup(b)]; }
-+- (CGRect)pillRect:(int)b { CGRect s = self.safe; CGFloat u = self.u, w = K_PILL_W * u * g_gscale[G_PILLS], h = K_PILL_H * u * g_gscale[G_PILLS];
++- (CGRect)pillRect:(int)b {
++    if (PERSONA) { CGPoint c = [self barPos:b == B_PLUS ? 0 : 2]; CGFloat r = self.barR; return CGRectMake(c.x - r, c.y - r, 2 * r, 2 * r); }
++    CGRect s = self.safe; CGFloat u = self.u, w = K_PILL_W * u * g_gscale[G_PILLS], h = K_PILL_H * u * g_gscale[G_PILLS];
 +    CGPoint c = CGPointMake(g_goff[G_PILLS].x * u + CGRectGetMidX(s) + (b == B_PLUS ? K_PILL_DX : -K_PILL_DX) * u, CGRectGetMinY(s) + MAX(K_PILL_Y * u, _layout.separated ? 14 : 0) + g_goff[G_PILLS].y * u);   // − on the left, + on the right
      return CGRectMake(c.x - w / 2, c.y - h / 2, w, h); }
  - (CGPoint)defaultMenuCenter { CGRect s = self.safe; return CGPointMake(CGRectGetMidX(s), CGRectGetMinY(s) + MAX(K_PILL_Y * self.u, _layout.separated ? 14 : 0)); }
  - (CGFloat)menuHitRadius { return MAX(K_MENU_R * self.u * 1.6, 22); }
-@@ -767,6 +811,12 @@ - (void)recompute {
+@@ -632,7 +759,7 @@ - (BOOL)menuPositionLeavesControlsFree:(CGPoint)p {   // keep the gear's hit are
+     if (self.leftStickOn && dist(p, self.stickHome) <= [self stickR:0] + hr) return NO;
+     if (self.dpadOn && dist(p, self.dpadCenter) <= self.dpadR + hr) return NO;
+     if (dist(p, self.faceCenter) <= self.faceGap + mr) return NO;
+-    for (int b = B_A; b <= B_Y; b++) if (dist(p, [self facePos:b]) <= self.faceR + hr) return NO;
++    for (int b = B_A; b <= B_Y; b++) if (dist(p, [self facePos:b]) <= [self faceRFor:b] + hr) return NO;
+     for (int i = 0; i < (int)(sizeof k_btns / sizeof *k_btns); i++) {
+         int b = k_btns[i];
+         if (isClick(b) && !self.stickClicksOn) continue;
+@@ -713,7 +840,7 @@ - (BOOL)menuTakes:(CGPoint)p {   // the menu button takes a touch in its hit cir
+ }
+ - (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count)
+     uint64_t m = 0; CGFloat r = self.faceHitR;
+-    for (int b = B_A; b <= B_Y; b++) if (dist(p, [self facePos:b]) <= r) m |= 1ull << b;
++    for (int b = B_A; b <= B_Y; b++) if (dist(p, [self facePos:b]) <= (PERSONA ? MAX([self faceRFor:b] * 1.15, _layout.separated ? 22 : 0) : r)) m |= 1ull << b;
+     return m;
+ }
+ - (uint64_t)dpadAt:(CGPoint)p {   // 8 directions: 45° each, diagonals press two keys; a small centre circle counts as none
+@@ -767,6 +894,12 @@ - (void)recompute {
  - (void)pushGame {
      CGRect b = _layout.game;
      if (b.size.width <= 0 || b.size.height <= 0) { dm_touch_set(NULL, 0); return; }
@@ -2573,7 +2763,16 @@ index c63b599c..09a0574a 100644
      dm_touch t[16]; int n = 0;
      for (int i = 0; i < 16; i++) if (_game[i]) {
          CGPoint p = dm_game_touch_point(b, [_game[i] locationInView:self]);
-@@ -797,9 +847,82 @@ - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+@@ -786,7 +919,7 @@ - (BOOL)controlAt:(CGPoint)p {
+     if (_padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return NO;
+     if (_tap) return NO;
+     if ([self btnAt:p] >= 0) return YES;
+-    if (dist(p, self.faceCenter) / (self.faceGap + MAX(self.faceR * 1.6, self.faceHitR)) <= 1) return YES;
++    if ([self faceGrab:p] <= 1) return YES;
+     if (self.dpadOn && dist(p, self.dpadCenter) / MAX(self.dpadR * K_DPAD_GRAB, _layout.separated ? 22 : 0) < 1) return YES;
+     if (self.leftStickOn && !_stick[0] && dist(p, self.stickHome) / MAX([self stickR:0] * K_STICK_GRAB, _layout.separated ? 22 : 0) < 1) return YES;
+     return self.rightStickOn && !_stick[1] && [self inRightArea:p];
+@@ -797,9 +930,82 @@ - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
          if (_menu.alpha == 0) _menuRevealedAt = e.timestamp;
          [self showMenu];
      }
@@ -2586,8 +2785,8 @@ index c63b599c..09a0574a 100644
 +    case G_FACE: return self.faceCenter;
 +    case G_STICK: return self.stickHome;
 +    case G_DPAD: return self.dpadCenter;
-+    case G_LEFT: { CGPoint a = [self dropCenter:B_ZL], b = [self dropCenter:B_L]; return CGPointMake((a.x + b.x) / 2, (a.y + b.y) / 2); }
-+    case G_RIGHT: { CGPoint a = [self dropCenter:B_ZR], b = [self dropCenter:B_R]; return CGPointMake((a.x + b.x) / 2, (a.y + b.y) / 2); }
++    case G_LEFT: { CGPoint a = [self dropCenter:B_ZL], b = PERSONA ? a : [self dropCenter:B_L]; return CGPointMake((a.x + b.x) / 2, (a.y + b.y) / 2); }
++    case G_RIGHT: { CGPoint a = [self dropCenter:B_R], b = PERSONA ? a : [self dropCenter:B_ZR]; return CGPointMake((a.x + b.x) / 2, (a.y + b.y) / 2); }
 +    default: { CGRect a = [self pillRect:B_MINUS], b = [self pillRect:B_PLUS]; return CGPointMake((CGRectGetMidX(a) + CGRectGetMidX(b)) / 2, CGRectGetMidY(a)); }
 +    }
 +}
@@ -2657,7 +2856,16 @@ index c63b599c..09a0574a 100644
      BOOL game = NO;
      if (_menuMode == DmMenuModeFade) [self showMenu];
      for (UITouch *t in ts) {
-@@ -824,6 +947,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+@@ -811,7 +1017,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+         if (_tap) { game |= [self gameBegin:t]; continue; }
+         // diamond, D-pad, left stick: take the one with the smallest distance / grab radius, if it is <= 1
+         CGFloat best = 1; int kind = C_NONE, idx = 0;
+-        CGFloat f = dist(p, self.faceCenter) / (self.faceGap + MAX(self.faceR * 1.6, self.faceHitR)); if (f <= best) { best = f; kind = C_FACE; }
++        CGFloat f = [self faceGrab:p]; if (f <= best) { best = f; kind = C_FACE; }
+         if (self.dpadOn) { CGFloat d = dist(p, self.dpadCenter) / MAX(self.dpadR * K_DPAD_GRAB, _layout.separated ? 22 : 0); if (d < best) { best = d; kind = C_DPAD; } }
+         if (self.leftStickOn && !_stick[0]) { CGFloat s = dist(p, self.stickHome) / MAX([self stickR:0] * K_STICK_GRAB, _layout.separated ? 22 : 0); if (s < best) { best = s; kind = C_STICK; } }
+         if (kind == C_NONE && self.rightStickOn && !_stick[1] && [self inRightArea:p]) { kind = C_STICK; idx = 1; _rCentre = p; }   // the right stick: centred where the touch lands
+@@ -824,6 +1030,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
      [self recompute];
  }
  - (void)touchesMoved:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
@@ -2665,7 +2873,7 @@ index c63b599c..09a0574a 100644
      BOOL game = NO;
      for (UITouch *t in ts) {
          uint64_t v = [_owner objectForKey:t].unsignedLongLongValue; int c = (int)(v & 0xff); CGPoint p = [t locationInView:self];
-@@ -846,8 +970,8 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
+@@ -846,8 +1053,8 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
      if (game) [self pushGame];
      [self recompute];
  }
@@ -2676,14 +2884,14 @@ index c63b599c..09a0574a 100644
  - (void)reset { [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0] = _stick[1] = nil; for (int i = 0; i < 16; i++) _game[i] = nil; [self pushGame]; [self recompute]; }
  
  // ---- Shapes ----
-@@ -872,6 +996,55 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
+@@ -872,6 +1079,91 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
      CGPathCloseSubpath(p); return p;
  }
  static void setPath(CAShapeLayer *l, CGPathRef p) { l.path = p; l.shadowPath = p; CGPathRelease(p); }
 +// ---- The devil theme's icons (profile touch_theme devil: Devil May Cry 5). Its Xbox layout by position, as Capcom's Switch ports keep it: X (top) melee, Y (left) gun,
 +// B (bottom) jump, A (right) the character's special (Devil Breaker / Style / Checkmate / Trick), L Devil Trigger, ZL Exceed, R lock-on; ZR and the rest keep their letter alone.
 +// Line strokes in a unit square (-1..1, y down) scaled by s around c
-+static BOOL devil_has_icon(int b) { return DM_GAME_TOUCH_THEME == 3 ? NO : DM_GAME_TOUCH_THEME == 2 ? (b == B_ZL || b == B_ZR || b == B_R || b == B_L) : (b == B_A || b == B_B || b == B_X || b == B_Y || b == B_L || b == B_R || b == B_ZL); }
++static BOOL devil_has_icon(int b) { return DM_GAME_TOUCH_THEME == 3 ? (b <= B_Y || b == B_ZR || b == B_L || b == B_PLUS || b == B_MINUS) : DM_GAME_TOUCH_THEME == 2 ? (b == B_ZL || b == B_ZR || b == B_R || b == B_L) : (b == B_A || b == B_B || b == B_X || b == B_Y || b == B_L || b == B_R || b == B_ZL); }
 +static CGPathRef devilIcon(int b, CGPoint c, CGFloat s) {
 +    CGMutablePathRef p = CGPathCreateMutable();
 +    #define DV_M(px, py) CGPathMoveToPoint(p, NULL, c.x + (px) * s, c.y + (py) * s)
@@ -2729,10 +2937,46 @@ index c63b599c..09a0574a 100644
 +    #undef DV_Q
 +    return p;
 +}
++// The persona theme's icons, by slot: line strokes in a unit square (-1..1, y down) scaled by s around c
++static CGPathRef personaIcon(int f, CGPoint c, CGFloat s) {
++    CGMutablePathRef p = CGPathCreateMutable();
++    #define PK_M(px, py) CGPathMoveToPoint(p, NULL, c.x + (px) * s, c.y + (py) * s)
++    #define PK_L(px, py) CGPathAddLineToPoint(p, NULL, c.x + (px) * s, c.y + (py) * s)
++    #define PK_Q(qx, qy, px, py) CGPathAddQuadCurveToPoint(p, NULL, c.x + (qx) * s, c.y + (qy) * s, c.x + (px) * s, c.y + (py) * s)
++    #define PK_O(px, py, w, h) CGPathAddEllipseInRect(p, NULL, CGRectMake(c.x + (px) * s, c.y + (py) * s, (w) * s, (h) * s))
++    switch (f) {
++    case B_Y:   // attack: a sword, point to the top right, its guard and grip
++        PK_M(-0.38, 0.38); PK_L(0.62, -0.62); PK_L(0.80, -0.80); PK_L(0.72, -0.52); PK_L(-0.28, 0.48);
++        PK_M(-0.62, 0.12); PK_L(-0.12, 0.62); PK_M(-0.40, 0.40); PK_L(-0.78, 0.78); break;
++    case B_A:   // talk: two speech bubbles
++        PK_M(-0.30, -0.80); PK_Q(-0.95, -0.80, -0.95, -0.38); PK_Q(-0.95, 0.02, -0.55, 0.06); PK_L(-0.72, 0.36); PK_L(-0.28, 0.06); PK_Q(0.35, 0.04, 0.35, -0.38); PK_Q(0.35, -0.80, -0.30, -0.80); CGPathCloseSubpath(p);
++        PK_M(0.52, -0.22); PK_Q(0.95, -0.12, 0.95, 0.24); PK_Q(0.95, 0.56, 0.66, 0.60); PK_L(0.78, 0.84); PK_L(0.42, 0.60); PK_Q(0.02, 0.58, -0.06, 0.32); break;
++    case B_X: case -1:   // Persona: a domino mask with its eyes
++        PK_M(-0.92, -0.34); PK_Q(0, -0.66, 0.92, -0.34); PK_L(0.80, 0.14); PK_Q(0.46, 0.58, 0.12, 0.22); PK_Q(0, 0.10, -0.12, 0.22); PK_Q(-0.46, 0.58, -0.80, 0.14); CGPathCloseSubpath(p);
++        PK_O(-0.62, -0.18, 0.38, 0.24); PK_O(0.24, -0.18, 0.38, 0.24); break;
++    case B_B:   // back: a return arrow
++        PK_M(0.70, 0.62); PK_L(0.70, 0.02); PK_Q(0.70, -0.34, 0.34, -0.34); PK_L(-0.70, -0.34); PK_M(-0.38, -0.66); PK_L(-0.70, -0.34); PK_L(-0.38, -0.02); break;
++    case B_ZR:  // dash: two chevrons with speed lines
++        PK_M(-0.10, -0.60); PK_L(0.36, 0); PK_L(-0.10, 0.60); PK_M(0.34, -0.60); PK_L(0.80, 0); PK_L(0.34, 0.60);
++        PK_M(-0.92, -0.32); PK_L(-0.42, -0.32); PK_M(-0.80, 0); PK_L(-0.24, 0); PK_M(-0.92, 0.32); PK_L(-0.42, 0.32); break;
++    case B_L:   // map: a pin
++        PK_M(0, 0.90); PK_Q(-0.70, 0.12, -0.62, -0.30); PK_Q(-0.50, -0.88, 0, -0.88); PK_Q(0.50, -0.88, 0.62, -0.30); PK_Q(0.70, 0.12, 0, 0.90); CGPathCloseSubpath(p);
++        PK_O(-0.22, -0.52, 0.44, 0.44); break;
++    case B_PLUS:   // menu: three lines
++        PK_M(-0.68, -0.48); PK_L(0.68, -0.48); PK_M(-0.68, 0); PK_L(0.68, 0); PK_M(-0.68, 0.48); PK_L(0.68, 0.48); break;
++    case B_MINUS:  // navi: a compass
++        PK_O(-0.82, -0.82, 1.64, 1.64); PK_M(0, -0.56); PK_L(0.20, 0); PK_L(0, 0.56); PK_L(-0.20, 0); CGPathCloseSubpath(p); break;
++    }
++    #undef PK_M
++    #undef PK_L
++    #undef PK_Q
++    #undef PK_O
++    return p;
++}
  static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
      CTFontRef f = CTFontCreateUIFontForLanguage(kCTFontUIFontEmphasizedSystem, fs, NULL);
      t.font = f; t.fontSize = fs;
-@@ -896,7 +1069,7 @@ - (void)layoutSubviews {
+@@ -896,7 +1188,7 @@ - (void)layoutSubviews {
              BOOL right = b == B_ZR || b == B_R; CGPoint c = [self dropCenter:b];
              setPath(_key[b], dropPath(c, [self dropR:b], right ? -M_PI_4 : -3 * M_PI_4, 4 * u)); placeLabel(_label[b], c, 16 * u);   // tip toward the near top corner
          } else if (isClick(b)) {
@@ -2741,11 +2985,11 @@ index c63b599c..09a0574a 100644
          } else {
              CGRect rc = [self pillRect:b];
              setPath(_key[b], CGPathCreateWithRoundedRect(rc, rc.size.height / 2, rc.size.height / 2, NULL)); placeLabel(_label[b], CGPointMake(CGRectGetMidX(rc), CGRectGetMidY(rc)), 18 * u);
-@@ -905,6 +1078,14 @@ - (void)layoutSubviews {
+@@ -905,6 +1197,14 @@ - (void)layoutSubviews {
      static const struct { int b; CGFloat angle; } arms[] = {{B_UP, 0}, {B_RIGHT, M_PI_2}, {B_DOWN, M_PI}, {B_LEFT, -M_PI_2}};   // the same arm in 90° steps
      CGFloat dScale = self.dpadR / K_DPAD_R;   // matches u beside the left stick; scales arms proportionally when expanded to K_STICK_R
      for (int i = 0; i < 4; i++) setPath(_key[arms[i].b], armPath(self.dpadCenter, self.dpadR, K_ARM_W * dScale, K_ARM_IN * dScale, arms[i].angle, 6 * dScale));
-+    if (DM_GAME_TOUCH_THEME) for (int b = 0; b < B_N; b++) if (_icon[b]) {   // devil: the icon in the key, the letter a small tag at its lower right
++    if (DM_GAME_TOUCH_THEME && !PERSONA) for (int b = 0; b < B_N; b++) if (_icon[b]) {   // devil: the icon in the key, the letter a small tag at its lower right
 +        BOOL face = b <= B_Y; CGPoint c = face ? [self facePos:b] : [self dropCenter:b]; CGFloat r = face ? self.faceR : [self dropR:b];
 +        CGPathRef ip = devilIcon(b, c, r * (face ? 0.46 : 0.42)); _icon[b].path = ip; CGPathRelease(ip);
 +        CATextLayer *t = _label[b]; placeLabel(t, CGPointMake(c.x + r * 0.62, c.y + r * 0.62), 10 * u);
@@ -2756,7 +3000,7 @@ index c63b599c..09a0574a 100644
      CGFloat mr = K_MENU_R * u; CGPoint mc = self.menuCenter;
      if (_menuDragging) {
          CGRect area = self.menuTravelArea;
-@@ -916,7 +1097,7 @@ - (void)layoutSubviews {
+@@ -916,21 +1216,66 @@ - (void)layoutSubviews {
      _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
      [_menu setImage:[UIImage systemImageNamed:@"gearshape.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 * u weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
      setPath(_ring, circlePath(self.stickHome, [self stickR:0]));
@@ -2765,7 +3009,54 @@ index c63b599c..09a0574a 100644
      setPath(_knob, circlePath(CGPointMake(k, k), k));
      CAShapeLayer *in = (CAShapeLayer *)_knob.sublayers.firstObject; CGPathRef ip = circlePath(CGPointMake(k, k), k * 0.62);
      in.frame = _knob.bounds; in.path = ip; CGPathRelease(ip);
-@@ -928,7 +1109,8 @@ - (void)refresh {   // pressed state → fill, sticks → knob position
++    if (PERSONA) [self personaLayout:k];
+     [CATransaction commit];
+     [self refresh];
+ }
++- (void)personaKey:(int)b slot:(int)f at:(CGPoint)c r:(CGFloat)r {   // a round glass key: its icon over its name, two streaks inside the rim at the upper left
++    setPath(_key[b], circlePath(c, r));
++    CGPathRef ip = personaIcon(f, CGPointMake(c.x, c.y - r * 0.15), r * 0.38); _icon[b].path = ip; CGPathRelease(ip);
++    CATextLayer *t = _label[b]; t.string = pk_names[f];
++    placeLabel(t, CGPointMake(c.x, c.y + r * 0.52), MAX(r * 0.26, 7 * self.u));
++    t.frame = CGRectMake(c.x - r, t.frame.origin.y, 2 * r, t.frame.size.height);
++    CGMutablePathRef g = CGPathCreateMutable();
++    CGPathAddArc(g, NULL, c.x, c.y, r * 0.84, M_PI * 1.08, M_PI * 1.36, NO);
++    CGPathMoveToPoint(g, NULL, c.x + cos(M_PI * 1.16) * r * 0.68, c.y + sin(M_PI * 1.16) * r * 0.68);
++    CGPathAddArc(g, NULL, c.x, c.y, r * 0.68, M_PI * 1.16, M_PI * 1.28, NO);
++    _gloss[b].path = g; CGPathRelease(g);
++}
++- (void)personaLayout:(CGFloat)k {   // persona: the keys' shapes, icons and names, the bar's line, the stick's chevrons and mask (k: the knob radius)
++    CGFloat u = self.u;
++    for (int b = B_A; b <= B_Y; b++) [self personaKey:b slot:[self faceSlot:b] at:[self facePos:b] r:[self faceRFor:b]];
++    [self personaKey:B_ZR slot:B_ZR at:[self dropCenter:B_ZR] r:[self dropR:B_ZR]];
++    CGFloat br = self.barR;
++    [self personaKey:B_PLUS slot:B_PLUS at:[self barPos:0] r:br];
++    [self personaKey:B_L slot:B_L at:[self barPos:1] r:br];
++    [self personaKey:B_MINUS slot:B_MINUS at:[self barPos:2] r:br];
++    CGMutablePathRef d = CGPathCreateMutable();
++    CGPoint a = [self barPos:0], z = [self barPos:2]; CGFloat gap = 5 * u, ext = 34 * u * g_gscale[G_PILLS];
++    CGPathMoveToPoint(d, NULL, a.x - br - ext, a.y); CGPathAddLineToPoint(d, NULL, a.x - br - gap, a.y);   // the bar: a thin line through the three keys, a slanted tick at each end
++    for (int i = 0; i < 2; i++) { CGPoint l = [self barPos:i], r = [self barPos:i + 1]; CGPathMoveToPoint(d, NULL, l.x + br + gap, l.y); CGPathAddLineToPoint(d, NULL, r.x - br - gap, r.y); }
++    CGPathMoveToPoint(d, NULL, z.x + br + gap, z.y); CGPathAddLineToPoint(d, NULL, z.x + br + ext, z.y);
++    CGPathMoveToPoint(d, NULL, a.x - br - ext - 3 * u, a.y + 5 * u); CGPathAddLineToPoint(d, NULL, a.x - br - ext + 3 * u, a.y - 5 * u);
++    CGPathMoveToPoint(d, NULL, z.x + br + ext - 3 * u, z.y + 5 * u); CGPathAddLineToPoint(d, NULL, z.x + br + ext + 3 * u, z.y - 5 * u);
++    if (self.leftStickOn) {   // the stick ring: a chevron toward each direction, two streaks at the upper left
++        CGPoint c = self.stickHome; CGFloat R = [self stickR:0];
++        for (int i = 0; i < 4; i++) {
++            CGFloat t = i * M_PI_2, cx = cos(t), sy = sin(t), px = -sy, py = cx;
++            CGPathMoveToPoint(d, NULL, c.x + cx * R * 0.72 + px * R * 0.1, c.y + sy * R * 0.72 + py * R * 0.1);
++            CGPathAddLineToPoint(d, NULL, c.x + cx * R * 0.84, c.y + sy * R * 0.84);
++            CGPathAddLineToPoint(d, NULL, c.x + cx * R * 0.72 - px * R * 0.1, c.y + sy * R * 0.72 - py * R * 0.1);
++        }
++        CGPathMoveToPoint(d, NULL, c.x + cos(M_PI * 1.1) * R * 0.92, c.y + sin(M_PI * 1.1) * R * 0.92);
++        CGPathAddArc(d, NULL, c.x, c.y, R * 0.92, M_PI * 1.1, M_PI * 1.34, NO);
++    }
++    _deco.path = d; CGPathRelease(d);
++    _emblem.frame = _knob.bounds;
++    CGPathRef e = personaIcon(-1, CGPointMake(k, k), k * 0.5); _emblem.path = e; CGPathRelease(e);
++}
+ - (void)safeAreaInsetsDidChange { [super safeAreaInsetsDidChange]; [self setNeedsLayout]; }
+ - (void)refresh {   // pressed state → fill, sticks → knob position
      uint64_t all = _faceBits | _dpadBits | _btnBits;
      [CATransaction begin]; [CATransaction setDisableActions:YES];
      for (int b = 0; b < B_N; b++) { BOOL on = (all >> b) & 1;
@@ -2774,9 +3065,19 @@ index c63b599c..09a0574a 100644
 +        if (DM_GAME_TOUCH_THEME) { _key[b].shadowOpacity = on ? 0.9 : 0; if (_icon[b]) _icon[b].strokeColor = (on ? _cTextOn : _cText).CGColor; } }
      CGPoint h = self.stickHome, o = [self knobOffset:0];
      _knob.position = CGPointMake(h.x + o.x, h.y + o.y); _knob.fillColor = (_stick[0] ? _cOn : _cIdle).CGColor;
++    _emblem.strokeColor = (_stick[0] ? _cTextOn : _cText).CGColor;
      [CATransaction commit];
-@@ -1414,6 +1596,7 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+ }
+ 
+@@ -1412,8 +1757,14 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+ void dm_pad_scale_set(int pct) { [g_view setPadScale:pct]; }
+ int dm_pad_opacity(void) { return g_view ? [g_view padOpacity] : 100; }
  void dm_pad_opacity_set(int pct) { [g_view setPadOpacity:pct]; }
++int dm_pad_color(void) { return g_view ? [g_view padColor] : -1; }
++int dm_pad_color_count(void) { return PERSONA ? PC_N : 0; }
++const char *dm_pad_color_name(int i) { return i >= 0 && i < PC_N ? pc_names[i] : ""; }
++unsigned dm_pad_color_rgb(int i) { return i >= 0 && i < PC_N ? (unsigned)pc_rgb[i][0] << 16 | (unsigned)pc_rgb[i][1] << 8 | pc_rgb[i][2] : 0; }
++void dm_pad_color_set(int i) { [g_view setPadColor:i]; }
  bool dm_pad_custom_changed(void) { return g_view && [g_view customChanged]; }
  void dm_pad_custom_reset(void) { [g_view resetCustomPrefs]; }
 +void dm_pad_edit_begin(void) { dispatch_async(dispatch_get_main_queue(), ^{ [g_view editBegin]; }); }   // the in-game menu's Edit controls (GameMenu.swift)
@@ -2784,7 +3085,7 @@ index c63b599c..09a0574a 100644
      dispatch_async(dispatch_get_main_queue(), ^{
          for (GCController *c in GCController.controllers) dm_motion_rearm(c);
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index b15849e3..4cfcb0bb 100644
+index b15849e3..4dc86e04 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -71,7 +71,8 @@ private func gameMenuItems() -> [UIMenuElement] {
@@ -2797,6 +3098,33 @@ index b15849e3..4cfcb0bb 100644
      return items
  }
  
+@@ -86,6 +87,17 @@ private func touchControlsMenu() -> UIMenu {
+         UIAction(title: "\(pct)%", state: curOpacity == pct ? .on : .off) { _ in dm_pad_opacity_set(Int32(pct)) }
+     }
+     let opacity = UIMenu(title: "Opacity", options: .singleSelection, children: opacities)
++    var looks: [UIMenuElement] = [size, opacity]
++    let curColor = dm_pad_color()
++    if curColor >= 0 {   // the persona theme: a colour for the rims, icons and glow (white by default)
++        let colors = (0..<dm_pad_color_count()).map { i -> UIAction in
++            let rgb = dm_pad_color_rgb(i)
++            let swatch = UIColor(red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
++            return UIAction(title: String(cString: dm_pad_color_name(i)), image: UIImage(systemName: "circle.fill")?.withTintColor(swatch, renderingMode: .alwaysOriginal),
++                            state: curColor == i ? .on : .off) { _ in dm_pad_color_set(i) }
++        }
++        looks.append(UIMenu(title: "Color", image: UIImage(systemName: "paintpalette"), options: .singleSelection, children: colors))
++    }
+     let swapOn = dm_pad_swap_face()
+     let swap = UIAction(title: "Swap A/B and X/Y", state: swapOn ? .on : .off) { _ in dm_pad_swap_face_set(!swapOn) }
+     let toggles = [(Int32(0), "Left stick"), (Int32(1), "D-pad"), (Int32(2), "Right stick"), (Int32(3), "L3 / R3")].map { id, title in
+@@ -93,7 +105,7 @@ private func touchControlsMenu() -> UIMenu {
+         return UIAction(title: title, state: on ? .on : .off) { _ in dm_pad_control_set(id, !on) }
+     }
+     var groups: [UIMenuElement] = [
+-        UIMenu(options: .displayInline, children: [size, opacity]),
++        UIMenu(options: .displayInline, children: looks),
+         UIMenu(options: .displayInline, children: [swap] + toggles)
+     ]
+     if dm_pad_custom_changed() {
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
 index 513914b3..c9797b49 100644
 --- a/dm/ios/Sources/Launcher.swift
@@ -3006,15 +3334,16 @@ index 513914b3..c9797b49 100644
 +}
 diff --git a/dm/ios/Sources/LauncherPersona.swift b/dm/ios/Sources/LauncherPersona.swift
 new file mode 100644
-index 00000000..e5488385
+index 00000000..cdac9ab4
 --- /dev/null
 +++ b/dm/ios/Sources/LauncherPersona.swift
-@@ -0,0 +1,400 @@
+@@ -0,0 +1,598 @@
 +// A themed launcher for Persona 3 Reload (Launcher.swift LauncherView draws it when the app has dm/launcher_theme.txt saying "persona"; build_ipa.sh copies that file and
 +// dm/launcher_bg.jpg from the game profile). Same settings, saves and Play as the plain launcher; only the look differs. The picture fills the screen with blue shards drifting up
 +// through it; on the left, over the sky, the game's name, START and the basic settings as a column of slanted menu bars (a tap selects a bar and steps its setting, the selected
 +// bar slides out white); top right a calendar readout with the time of day (the Dark Hour from midnight to one); bottom right the selected setting's note. The last bar opens
-+// the plain launcher's full list in a sheet. Reduce Motion stills the shards, the sweep and the typing. Laid out on an 874 x 402 point canvas scaled to the screen, like LauncherRequiem.swift,
++// every setting in the same style (PersonaAllSettings: a tab per section, the list, and a panel with the selected setting's note and its options); its MORE opens the plain
++// launcher's full list in a sheet (the account, cloud saves). Reduce Motion stills the shards, the sweep and the typing. Laid out on an 874 x 402 point canvas scaled to the screen, like LauncherRequiem.swift,
 +// whose settings helpers (requiemShown, requiemStep, requiemLit, requiemLocked) it shares.
 +import SwiftUI
 +import SafariServices
@@ -3227,6 +3556,7 @@ index 00000000..e5488385
 +    let openAll: () -> Void
 +    @State private var selected = ""
 +    @State private var typed = 0
++    @State private var allShown = false   // the ALL SETTINGS page (PersonaAllSettings) over the board
 +    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 +
 +    private var tags: [Setting] {
@@ -3273,7 +3603,16 @@ index 00000000..e5488385
 +            let k = min(g.size.width / Persona.size.width, g.size.height / Persona.size.height)
 +            ZStack {
 +                PersonaBackdrop(still: reduceMotion)
-+                board.frame(width: Persona.size.width, height: Persona.size.height).scaleEffect(k).frame(width: g.size.width, height: g.size.height)
++                Group {
++                    if allShown {
++                        PersonaAllSettings(m: m, close: { allShown = false }, more: openAll)
++                            .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
++                    } else {
++                        board.transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
++                    }
++                }
++                .frame(width: Persona.size.width, height: Persona.size.height).scaleEffect(k).frame(width: g.size.width, height: g.size.height)
++                .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: allShown)
 +            }
 +        }
 +        .ignoresSafeArea()
@@ -3317,7 +3656,7 @@ index 00000000..e5488385
 +                }
 +                .offset(x: CGFloat(i) * 5)   // the column leans with the bars
 +            }
-+            Button(action: openAll) {
++            Button { allShown = true } label: {
 +                HStack(spacing: 8) {
 +                    Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .bold))
 +                    Text("ALL SETTINGS").font(Persona.heavy(14)).tracking(1.5)
@@ -3408,6 +3747,193 @@ index 00000000..e5488385
 +                typed += 1
 +            }
 +        }
++    }
++}
++
++// MARK: - All settings
++
++/// Every setting in the Persona style, on the board's canvas: SETTINGS top left, a slanted tab per section, the section's settings as menu bars (a tap selects, a second tap
++/// steps it, as on the board), and on the right a panel with the selected setting's note and its options (a chip per choice, ON / OFF, a slider for a range) and DEFAULT.
++/// Top right BACK, and MORE for the plain list (the account and the cloud saves)
++struct PersonaAllSettings: View {
++    @ObservedObject var m: LauncherModel
++    let close: () -> Void
++    let more: () -> Void
++    @State private var section = ""
++    @State private var selected = ""
++    @Environment(\.accessibilityReduceMotion) private var reduceMotion
++
++    private var sections: [String] { m.settings.reduce(into: [String]()) { if !$0.contains($1.sectionTitle) { $0.append($1.sectionTitle) } } }
++    private var shownSection: String { section.isEmpty ? sections.first ?? "" : section }
++    private var rows: [Setting] { m.settings.filter { $0.sectionTitle == shownSection } }
++    private var current: Setting? { rows.first { $0.env == selected } ?? rows.first }
++    private func changed(_ s: Setting) -> Bool { !s.isDefault(m.values[s.env] ?? s.def) }
++
++    var body: some View {
++        ZStack(alignment: .topLeading) {
++            Color.clear
++            header.offset(x: 40, y: 18)
++            buttons.frame(width: 260, alignment: .trailing).offset(x: 574, y: 24)
++            tabs.offset(x: 40, y: 80)
++            list.frame(width: 360, height: 276).offset(x: 26, y: 116)
++            if let s = current { panel(s).frame(width: 420).offset(x: 410, y: 116) }
++        }
++        .frame(width: Persona.size.width, height: Persona.size.height)
++        .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: selected)
++    }
++
++    private var header: some View {
++        VStack(alignment: .leading, spacing: -4) {
++            Text("SYSTEM").font(Persona.heavy(14)).tracking(6).foregroundStyle(Persona.cyan)
++            Text("SETTINGS").font(Persona.heavy(42)).tracking(2).foregroundStyle(Persona.ice).shadow(color: Persona.cobalt, radius: 0, x: 4, y: 4)
++        }
++        .rotationEffect(.degrees(-4), anchor: .bottomLeading)
++        .shadow(color: Persona.navy.opacity(0.8), radius: 6)
++        .accessibilityAddTraits(.isHeader)
++    }
++
++    private func slantButton(_ title: String, icon: String, fill: Color, text: Color, tap: @escaping () -> Void) -> some View {
++        Button(action: tap) {
++            HStack(spacing: 6) {
++                Image(systemName: icon).font(.system(size: 10, weight: .bold))
++                Text(title).font(Persona.heavy(14)).tracking(1.5)
++            }
++            .foregroundStyle(text).padding(.horizontal, 16).frame(height: 26)
++            .background(PersonaSlant(lean: 9).fill(fill))
++            .overlay(PersonaSlant(lean: 9).stroke(Persona.cyan.opacity(0.5), lineWidth: 0.8))
++            .contentShape(Rectangle())
++        }
++        .buttonStyle(.plain)
++    }
++
++    private var buttons: some View {
++        HStack(spacing: 10) {
++            slantButton("MORE", icon: "ellipsis", fill: Persona.navy.opacity(0.88), text: Persona.ice, tap: more).accessibilityLabel("More settings: account and cloud saves")
++            slantButton("BACK", icon: "chevron.left", fill: Persona.armband.opacity(0.9), text: Persona.ice, tap: close).accessibilityLabel("Back")
++        }
++    }
++
++    private var tabs: some View {
++        HStack(spacing: 6) {
++            ForEach(sections, id: \.self) { t in
++                let on = t == shownSection
++                Button {
++                    section = t; selected = m.settings.first { $0.sectionTitle == t }?.env ?? ""
++                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
++                } label: {
++                    Text(t.uppercased()).font(Persona.heavy(14)).tracking(1.2).foregroundStyle(on ? Persona.navy : Persona.ice)
++                        .padding(.horizontal, 16).frame(height: 24)
++                        .background(ZStack {
++                            if on { PersonaSlant(lean: 8).fill(Persona.cyan).offset(x: 4, y: 3) }
++                            PersonaSlant(lean: 8).fill(on ? AnyShapeStyle(Persona.ice) : AnyShapeStyle(Persona.deep.opacity(0.85)))
++                        })
++                        .contentShape(Rectangle())
++                }
++                .buttonStyle(.plain)
++                .accessibilityAddTraits(on ? .isSelected : [])
++            }
++        }
++    }
++
++    private var list: some View {
++        ScrollViewReader { proxy in
++            ScrollView(showsIndicators: false) {
++                VStack(alignment: .leading, spacing: 3) {
++                    ForEach(rows) { s in
++                        HStack(spacing: 4) {
++                            Circle().fill(changed(s) ? Persona.cyan : .clear).frame(width: 5, height: 5)   // changed from the default
++                            PersonaBar(title: s.label, value: m.requiemShown(s), lit: m.requiemLit(s), selected: current?.env == s.env, locked: m.requiemLocked(s)) {
++                                if current?.env == s.env { m.requiemStep(s) } else { selected = s.env }
++                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
++                            }
++                            .opacity(m.visible(s) ? 1 : 0.5)
++                        }
++                        .id(s.env)
++                    }
++                }
++                .padding(.vertical, 6).padding(.leading, 8).padding(.trailing, 30)
++            }
++            .onChange(of: shownSection) { _, _ in if let f = rows.first { proxy.scrollTo(f.env, anchor: .top) } }
++        }
++    }
++
++    private func chip(_ title: String, on: Bool, enabled: Bool, tap: @escaping () -> Void) -> some View {
++        Button(action: tap) {
++            Text(title.uppercased()).font(Persona.heavy(13)).tracking(0.6).lineLimit(1).minimumScaleFactor(0.6)
++                .foregroundStyle(on ? Persona.navy : Persona.ice)
++                .frame(maxWidth: .infinity).frame(height: 26)
++                .background(ZStack {
++                    if on { PersonaSlant(lean: 7).fill(Persona.cyan).offset(x: 3, y: 3) }
++                    PersonaSlant(lean: 7).fill(on ? AnyShapeStyle(Persona.ice) : AnyShapeStyle(Persona.deep.opacity(0.9)))
++                    PersonaSlant(lean: 7).stroke(on ? Color.clear : Persona.cyan.opacity(0.35), lineWidth: 0.8)
++                })
++                .contentShape(Rectangle())
++        }
++        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.45)
++        .accessibilityAddTraits(on ? .isSelected : [])
++    }
++
++    @ViewBuilder private func options(_ s: Setting, enabled: Bool) -> some View {
++        let v = m.values[s.env] ?? s.def
++        switch s.kind {
++        case "toggle":
++            HStack(spacing: 8) {
++                chip("On", on: v == s.onValue, enabled: enabled) { m.values[s.env] = s.onValue }
++                chip("Off", on: v != s.onValue, enabled: enabled) { m.values[s.env] = s.offValue }
++            }
++        case "choice":
++            LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 8)], spacing: 8) {
++                ForEach(offeredOptions(s, current: v), id: \.self) { o in
++                    chip(o.count > 1 ? o[1] : o[0], on: o[0] == v, enabled: enabled) { m.values[s.env] = o[0] }
++                }
++            }
++        case "range":
++            if let spec = s.rangeSpec, let d = s.validRangeValue(v) {
++                HStack(spacing: 12) {
++                    Slider(value: Binding(get: { d }, set: { m.values[s.env] = String(format: "%.2f", $0) }), in: spec.bounds, step: spec.step)
++                        .tint(Persona.cyan).disabled(!enabled)
++                    Text(m.rangeLabel(s, d)).font(Persona.heavy(16)).monospacedDigit().foregroundStyle(Persona.ice).frame(minWidth: 64, alignment: .trailing)
++                }
++            } else {
++                Text(v).font(Persona.demi(13)).foregroundStyle(Persona.ice)
++            }
++        default:
++            Text(v).font(Persona.demi(13)).foregroundStyle(Persona.ice)
++        }
++    }
++
++    private func panel(_ s: Setting) -> some View {
++        let locked = m.requiemLocked(s), shown = m.visible(s)
++        var note = Persona.note(s)
++        if locked { note += (note.isEmpty ? "" : " ") + (m.fromLaunch.contains(s.env) ? "(Set at launch.)" : "(Set by an env file.)") }
++        else if !shown { note += (note.isEmpty ? "" : " ") + "(" + m.requiemShown(s).capitalized + ".)" }
++        return VStack(alignment: .leading, spacing: 10) {
++            HStack(alignment: .firstTextBaseline) {
++                Text(s.label.uppercased()).font(Persona.heavy(20)).tracking(1).foregroundStyle(Persona.ice).lineLimit(1).minimumScaleFactor(0.6)
++                    .shadow(color: Persona.cobalt, radius: 0, x: 2, y: 2)
++                if locked { Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(Persona.cyan) }
++                Spacer(minLength: 8)
++                if changed(s) && !locked {
++                    Button { m.values[s.env] = s.def } label: {
++                        Text("DEFAULT").font(Persona.heavy(11)).tracking(1).foregroundStyle(Persona.ice)
++                            .padding(.horizontal, 10).frame(height: 18).background(PersonaSlant(lean: 5).fill(Persona.armband.opacity(0.85)))
++                    }
++                    .buttonStyle(.plain).accessibilityLabel("Back to the default")
++                }
++            }
++            if !note.isEmpty {
++                Text(note).font(Persona.body(11)).foregroundStyle(Persona.ice.opacity(0.92)).lineSpacing(1.5).lineLimit(5).fixedSize(horizontal: false, vertical: true)
++            }
++            options(s, enabled: !locked && shown)
++        }
++        .padding(.horizontal, 22).padding(.vertical, 14)
++        .frame(width: 420, alignment: .leading)
++        .background(ZStack {
++            PersonaSlant(lean: 16).fill(Persona.cobalt.opacity(0.55)).offset(x: 7, y: 6)
++            PersonaSlant(lean: 16).fill(Persona.navy.opacity(0.9))
++            PersonaSlant(lean: 16).stroke(Persona.cyan.opacity(0.55), lineWidth: 0.8)
++        })
++        .accessibilityElement(children: .contain)
 +    }
 +}
 diff --git a/dm/ios/Sources/LauncherRequiem.swift b/dm/ios/Sources/LauncherRequiem.swift
@@ -5587,10 +6113,10 @@ index 57082d52..63ef0db9 100644
          self.assertEqual(rows['DM_RUMBLE_GAIN']['needs'], 'DM_RUMBLE=1')
          self.assertFalse({'level', 'needs'} & set(rows['DM_METAL_HUD']), 'a row without meta has no optional fields')
 diff --git a/dm/tools/ue_cvar.py b/dm/tools/ue_cvar.py
-index fe42231c..9bf7f532 100644
+index fe42231c..aa6ffdd2 100644
 --- a/dm/tools/ue_cvar.py
 +++ b/dm/tools/ue_cvar.py
-@@ -10,9 +10,11 @@ before the name (registered_at, base_of). A name registered at two objects gives
+@@ -10,9 +10,12 @@ before the name (registered_at, base_of). A name registered at two objects gives
  Usage on its own: ue_cvar.py <module>... (the objects of NAMES in each)"""
  import re, struct, sys, os
  
@@ -5600,7 +6126,8 @@ index fe42231c..9bf7f532 100644
  # variable a profile names with ue_fps_cvar (SHIN MEGAMI TENSEI V: Vengeance's Project.FrameRateLimit, which its settings apply to t.MaxFPS). A name a profile names must be listed here
 -NAMES = ('t.MaxFPS', 'rhi.SyncInterval', 'nvn.SyncInterval', 'r.Streaming.PoolSize', 'Project.FrameRateLimit')
 +NAMES = ('t.MaxFPS', 'rhi.SyncInterval', 'nvn.SyncInterval', 'r.Streaming.PoolSize', 'Project.FrameRateLimit',
-+         'r.ScreenPercentage', 'r.DynamicRes.OperationMode', 'r.DynamicRes.MaxScreenPercentage')   # the render scale (hle_uecvar.c dm_ue_render_scale_tick, the launcher's Render scale)
++         'r.ScreenPercentage', 'r.DynamicRes.OperationMode', 'r.DynamicRes.MaxScreenPercentage',   # the render scale (hle_uecvar.c dm_ue_render_scale_tick, the launcher's Render scale)
++         'r.Streaming.MipBias')   # texture detail (hle_uecvar.c ue_mip_bias_tick, the launcher's Texture detail)
  RET = 0xD65F03C0
  
  def adrp_page(w, pc):
@@ -5636,7 +6163,7 @@ index 7fbabb97..a3f7d92d 100644
      from nso_syms import defined
      from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 0c97cd8e..24238012 100644
+index 0c97cd8e..acaed1e2 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
 @@ -136,6 +136,7 @@ DM_KEYS	switch	Scripted input: `<seconds or f<frame>>:<key>[+key][~hold or ~f<fr
@@ -5702,9 +6229,11 @@ index 0c97cd8e..24238012 100644
  DM_TEST_NO_METAL4	diagnostic	`=1` treats the GPU as one without Metal 4, as on a virtual Mac: the NVN layer starts only its classic part and drops every present
  DM_TEST_PRESENT_LAG	diagnostic	`=<every n>,<ms>[,<in a row>][;…]` sleeps that long before every nth present (and the ones after it in the run): a slow frame on demand
  DM_TEST_STUCK_DRAW	test	In t_pso_archive's SIGTERM and hand-over cases, holds a draw in the graphics layer (dm_gfx_enter with no leave) so the graceful exit's drain never returns
-@@ -525,7 +538,7 @@ DM_TOUCH_LOG	diagnostic	`=1` logs each touch-screen sample with touch points (sa
+@@ -524,8 +537,9 @@ DM_TOUCH_HAPTICS	player	`0` turns off the light haptic tap when a touch control
+ DM_TOUCH_LOG	diagnostic	`=1` logs each touch-screen sample with touch points (sample, finger, position, attributes) and each gesture entry, up to 500 lines
  DM_T_DUMP	test	`tests/t_blend_zero.m` prints the red channel each draw stored, row by row
  DM_UDC_SELFTEST	diagnostic	`=1` runs a start-up check of DontCare load and store on private depth-stencil and RGBA8 textures (clear, Load + DontCare, read back) and logs one result line
++DM_UE_MIP_BIAS	player	Mip levels Unreal's texture streamer leaves out of every streamed texture (`r.Streaming.MipBias`, kept at least this value, `0` to `3`; `hle_uecvar.c`); `0` or unset keeps the game's. The launcher's Texture detail on iOS (Unreal games whose rewriter found the variable)
  DM_UE_SHADERS	path	Folder of the Unreal shader code archives decoded by `uepak.py`, for `shader_split.py` (default `ue_shaders` beside the RomFS); needed when the RomFS has Unreal paks
 -DM_UE_TEXTURE_POOL	switch	Megabytes Unreal's texture streaming pool (`r.Streaming.PoolSize`) is raised to, overriding the profile's `ue_texture_pool`; `0` keeps the game's own pool. On iOS only this switch turns it on (`Documents/env.txt`)
 +DM_UE_TEXTURE_POOL	player	Megabytes Unreal's texture streaming pool (`r.Streaming.PoolSize`) is raised to, overriding the profile's `ue_texture_pool`; `0` keeps the game's own pool. Set (`>0`) it also lowers the pool, which the profile never does. On iOS only this switch turns it on: the launcher's Texture memory (Unreal games whose rewriter found the variable) or `Documents/env.txt`
