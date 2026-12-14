@@ -100,7 +100,7 @@ index 68fe3197..42968746 100644
  
  
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 9d99958b..acb1cb76 100644
+index 9d99958b..d854d487 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -7,7 +7,7 @@
@@ -118,12 +118,12 @@ index 9d99958b..acb1cb76 100644
  DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
 -DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
 +DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE|fixups:UE_CVAR:r.ScreenPercentage	Game	Render scale		level=basic
-+DM_UE_TEXTURE_POOL	choice	0=Game's own,1500=1500 MB,1000=1000 MB,700=700 MB,500=500 MB,400=400 MB,300=300 MB,200=200 MB,100=100 MB	0	platform:ios&fixups:UE_CVAR:r.Streaming.PoolSize	Game	Texture memory	How much texture detail the game keeps loaded. Lower helps phones with 6 GB of memory or less avoid being closed by iOS; new and distant surfaces can stay blurry a little longer.
++DM_UE_TEXTURE_POOL	choice	0=Game's own,1500=1500 MB,1250=1250 MB,1000=1000 MB,700=700 MB,500=500 MB,300=300 MB,200=200 MB,100=100 MB,50=50 MB,25=25 MB	0	platform:ios&fixups:UE_CVAR:r.Streaming.PoolSize	Game	Texture memory	How much texture detail the game keeps loaded. Lower helps phones with 6 GB of memory or less avoid being closed by iOS; new and distant surfaces can stay blurry a little longer.
 +DM_UE_MIP_BIAS	choice	0=Full,1=Reduced,2=Low	0	platform:ios&fixups:UE_CVAR:r.Streaming.MipBias	Game	Texture detail	Leaves the sharpest level out of the game's textures: Reduced keeps about a quarter of their memory, Low a sixteenth. The biggest memory saving for phones that iOS closes after a few minutes; surfaces look softer up close.
  DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
  DM_DISPLAY_RES	choice	auto=Automatic,720=720p,1080=1080p,1440=1440p,2160=4K	auto	vi-res	Game	TV resolution	Higher renders more pixels: slower and warmer.	needs=DM_OPMODE=1
  DM_PRESENT_UPSCALE	choice	off=Standard,metalfx=MetalFX	off	always	Game	Upscaling	Uses more GPU time and can increase heat.
-@@ -36,6 +38,7 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
+@@ -36,10 +38,11 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
  DM_VIEWPORT_SCALE	range	0.60:1.00:0.05	1.00	platform:ios	Game	Picture size	Relative to Fit, in landscape.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_X	range	-1.00:1.00:0.25	0	platform:ios	Game	Horizontal position	Negative moves left; positive moves right.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negative moves up; positive moves down.	needs=DM_VIEWPORT_CUSTOM=1
@@ -131,6 +131,11 @@ index 9d99958b..acb1cb76 100644
  DM_ROTATION	choice	auto=Automatic,landscape=Landscape,portrait=Portrait	auto	platform:ios	Game	Rotation
  DM_SHOW_FPS	toggle	-	build:DM_SHOW_FPS	platform:ios	Game	Frame-rate counter
  DM_TOUCH_HAPTICS	toggle	-	1	platform:ios	Controls	Touch feedback
+-DM_MENU_BUTTON	choice	dim=Dimmed,fade=Auto-hide,off=Off	dim	platform:ios	Controls	Menu button
++DM_MENU_BUTTON	choice	dim=Dimmed,fade=Auto-hide,hide=Hidden (3-finger tap shows it),off=Off	dim	platform:ios	Controls	Menu button
+ DM_RUMBLE	toggle	-	1	always	Controls	Game rumble		level=basic
+ DM_RUMBLE_GAIN	range	0:16:0.5	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
+ DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	Rumble cutoff
 diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
 index a471e04d..67e18f9a 100644
 --- a/dm/gfx/nvn/hle_nvn.c
@@ -2414,10 +2419,10 @@ index e575d5f1..ca240293 100644
 +void dm_ue_cvar_tick(void) { ue_pool_tick(); ue_render_scale_tick(); ue_mip_bias_tick(); }
 +
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 2422aca5..3c75a147 100644
+index 2422aca5..b4c9828e 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -20,8 +20,14 @@ int dm_pad_scale(void);   // 80, 100 or 120 (percent)
+@@ -20,8 +20,16 @@ int dm_pad_scale(void);   // 80, 100 or 120 (percent)
  void dm_pad_scale_set(int pct);
  int dm_pad_opacity(void);   // 25, 50, 75 or 100 (percent)
  void dm_pad_opacity_set(int pct);
@@ -2426,6 +2431,8 @@ index 2422aca5..3c75a147 100644
 +const char *dm_pad_color_name(int i);
 +unsigned dm_pad_color_rgb(int i);   // 0xRRGGBB, for the menu's swatches
 +void dm_pad_color_set(int i);   // saved per game
++int dm_menu_mode(void);             // the menu button: 0 Dimmed, 1 Auto-hide, 2 Off, 3 Hidden (three-finger tap shows it)
++void dm_menu_mode_set(int m);       // 0, 1 or 3; saved per game until the launcher's Menu button changes
  bool dm_pad_custom_changed(void);   // any touch customization differs from default
  void dm_pad_custom_reset(void);   // restores all touch customizations to defaults
 +void dm_pad_edit_begin(void);   // DmGamepad.m: Edit controls: drag and pinch the touch controls, with opacity, Reset and Done; saved per game
@@ -2433,10 +2440,23 @@ index 2422aca5..3c75a147 100644
  bool dm_setting_live(const char *env, const char *value);   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
  #ifdef __cplusplus
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index c63b599c..1fdef43b 100644
+index c63b599c..0e475d70 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -252,6 +252,10 @@ @implementation DmGamepad {
+@@ -209,10 +209,11 @@ static void phone_motion_start(UIView *body) {
+     K_CLICK_X = 102, K_CLICK_R = 17;                // L3 / R3: centre from the outer edge (level with ZL / ZR), radius
+ static const NSTimeInterval K_MENU_SHOWN = 3;       // seconds at full opacity before dimming / auto-hiding
+ static const CGFloat K_MENU_IDLE_ALPHA = 0.25;      // idle opacity in Dimmed mode
+-typedef NS_ENUM(NSInteger, DmMenuMode) { DmMenuModeDim = 0, DmMenuModeFade = 1, DmMenuModeOff = 2 };
++typedef NS_ENUM(NSInteger, DmMenuMode) { DmMenuModeDim = 0, DmMenuModeFade = 1, DmMenuModeOff = 2, DmMenuModeHidden = 3 };   // hidden: at 0% until a three-finger tap shows it
+ static const int k_btns[] = {B_ZL, B_L, B_ZR, B_R, B_MINUS, B_PLUS, B_LS, B_RS};   // keys locked at touch-down
+ static NSString *const k_layout_key = @"DmPadLayout";   // NSUserDefaults: 2 = Tap, any other value = touch gamepad (keeps earlier 0/1 saves compatible)
+ static NSString *const k_menu_position_key = @"DmMenuPosition";
++static NSString *const k_menu_mode_key = @"DmMenuMode", *const k_menu_env_key = @"DmMenuModeEnv";   // the in-game choice, and the launcher's value when it was made (a new launcher value wins)
+ static NSString *const k_swap_face_key = @"DmPadSwapFace";   // NSUserDefaults: YES swaps A/B and X/Y on the touch diamond
+ static NSString *const k_show_key = @"DmPadShow";            // NSUserDefaults: 4 ints [ls, dpad, rs, l3r3], 1 = shown (default), 0 = hidden
+ static NSString *const k_scale_key = @"DmPadScale";          // NSUserDefaults: 80, 100 (absent), or 120 (percent)
+@@ -252,6 +253,10 @@ @implementation DmGamepad {
      uint64_t _faceBits, _dpadBits, _btnBits;
      NSMapTable<UITouch *, NSNumber *> *_faceOf;    // which keys each touch on the diamond currently holds
      CAShapeLayer *_key[B_N]; CATextLayer *_label[B_N];   // one layer per key
@@ -2447,7 +2467,7 @@ index c63b599c..1fdef43b 100644
      CAShapeLayer *_ring, *_knob;                   // the left stick (the right one is not drawn)
      DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
      DmMenuMode _menuMode;                          // DM_MENU_BUTTON: dim (25% idle), fade (0% until touch), off (hidden)
-@@ -278,10 +282,33 @@ @implementation DmGamepad {
+@@ -278,10 +283,33 @@ @implementation DmGamepad {
  }
  
  static UIColor *k_idle, *k_on, *k_line, *k_ringFill, *k_text, *k_textOn;
@@ -2481,7 +2501,7 @@ index c63b599c..1fdef43b 100644
      [parent addSublayer:l]; return l;
  }
  static CATextLayer *label(CALayer *parent, NSString *s) {
-@@ -306,6 +333,41 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
+@@ -306,6 +334,43 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      *out = CGPointMake(x, y);
      return YES;
  }
@@ -2518,12 +2538,14 @@ index c63b599c..1fdef43b 100644
 +static const struct { CGFloat x, y, r; } pk_face[4] = {[B_A] = {-92, 4, 30}, [B_B] = {-150, 30, 24}, [B_X] = {-62, -74, 30}, [B_Y] = {0, 0, 40}};   // by slot: offset from the cluster centre (Attack) and radius, in u
 +static const CGFloat PK_X = 72, PK_Y = 70,                  // the cluster centre from the outer edge and the bottom
 +    PK_DASH_X = 16, PK_DASH_Y = -94, PK_DASH_R = 24,       // Dash: offset from the cluster centre, radius
-+    PK_BAR_Y = 30, PK_BAR_DX = 66, PK_BAR_R = 21;          // the bottom bar: centre from the bottom, key spacing, key radius
++    PK_BAR_Y = 30, PK_BAR_DX = 66, PK_BAR_R = 21,          // the bottom bar: centre from the bottom, key spacing, key radius
++    PK_SH_X = 50, PK_SH_Y = 42, PK_SH_R = 25,              // ZL and R: mirrored in the top corners, centre from the outer edge and the top, radius
++    PK_CLK_X = 110, PK_CLK_R = 19;                         // L3 and R3: inward of them on the same line
 +static NSString *const pk_names[B_N] = {[B_A] = @"TALK", [B_B] = @"BACK", [B_X] = @"PERSONA", [B_Y] = @"ATTACK", [B_ZR] = @"DASH", [B_L] = @"MAP", [B_PLUS] = @"MENU", [B_MINUS] = @"NAVI"};
  
  - (instancetype)initWithFrame:(CGRect)f {
      if ((self = [super initWithFrame:f])) {
-@@ -321,11 +383,23 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -321,11 +386,23 @@ - (instancetype)initWithFrame:(CGRect)f {
          }
          _owner = [NSMapTable strongToStrongObjectsMapTable]; _faceOf = [NSMapTable strongToStrongObjectsMapTable];
          _textEditing = [NSHashTable weakObjectsHashTable];
@@ -2547,7 +2569,7 @@ index c63b599c..1fdef43b 100644
          });
          _controls = [CALayer layer]; [self.layer addSublayer:_controls];
          _ring = shape(_controls); _ring.fillColor = k_ringFill.CGColor;
-@@ -336,6 +410,10 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -336,6 +413,10 @@ - (instancetype)initWithFrame:(CGRect)f {
          for (int b = 0; b < B_N; b++) {
              _key[b] = shape(_controls);
              if (names[b]) _label[b] = label(_key[b], names[b]);   // the D-pad arms carry no label
@@ -2558,7 +2580,7 @@ index c63b599c..1fdef43b 100644
          }
          _menu = [DmMenuButton buttonWithType:UIButtonTypeCustom];
          _menu.backgroundColor = k_idle; _menu.layer.borderColor = k_line.CGColor; _menu.layer.borderWidth = 1.5;
-@@ -350,6 +428,16 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -350,6 +431,16 @@ - (instancetype)initWithFrame:(CGRect)f {
              _menuMoved = YES;
          }
          [self loadCustomPrefs];
@@ -2568,14 +2590,35 @@ index c63b599c..1fdef43b 100644
 +            [_controls insertSublayer:_deco atIndex:0];   // behind the keys
 +            _emblem = [CAShapeLayer layer]; _emblem.fillColor = nil; _emblem.lineWidth = 1.6; _emblem.lineCap = kCALineCapRound; _emblem.lineJoin = kCALineJoinRound;
 +            [_knob addSublayer:_emblem];
-+            for (int b = 0; b < B_N; b++) if (_icon[b]) {
++            for (int b = 0; b < B_N; b++) if (_icon[b] || b == B_ZL || b == B_R || isClick(b)) {
 +                CAShapeLayer *g = [CAShapeLayer layer]; g.fillColor = nil; g.lineWidth = 1.4; g.lineCap = kCALineCapRound; [_key[b] addSublayer:g]; _gloss[b] = g;
 +            }
 +        }
          _menu.menu = CFBridgingRelease(dm_game_menu()); _menu.showsMenuAsPrimaryAction = YES;
          UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragMenu:)];
          pan.maximumNumberOfTouches = 1;
-@@ -403,8 +491,18 @@ - (BOOL)customOffered { return !_padOff && !_tap; }
+@@ -361,9 +452,18 @@ - (instancetype)initWithFrame:(CGRect)f {
+         const char *menuMode = getenv("DM_MENU_BUTTON");
+         if (menuMode && !strcmp(menuMode, "off")) _menuMode = DmMenuModeOff;
+         else if (menuMode && !strcmp(menuMode, "fade")) _menuMode = DmMenuModeFade;
++        else if (menuMode && !strcmp(menuMode, "hide")) _menuMode = DmMenuModeHidden;
+         else _menuMode = DmMenuModeDim;
+-        _menu.hidden = _menuMode == DmMenuModeOff;   // read once per start: the gear is the only way into the in-game menu, so that menu does not offer this switch
+-        [self showMenu];
++        NSUserDefaults *md = NSUserDefaults.standardUserDefaults; NSInteger savedMode;
++        if (isExactInt([md objectForKey:k_menu_mode_key], &savedMode) && savedMode != DmMenuModeOff && savedMode >= DmMenuModeDim && savedMode <= DmMenuModeHidden) {
++            if ([[md stringForKey:k_menu_env_key] isEqualToString:@(menuMode ?: "")]) _menuMode = (DmMenuMode)savedMode;   // the in-game choice, unless the launcher's value changed since
++            else [md removeObjectForKey:k_menu_mode_key];
++        }
++        _menu.hidden = _menuMode == DmMenuModeOff;   // off: no gear at all (the in-game menu offers Dimmed, Auto-hide and Hidden, never Off)
++        if (_menuMode == DmMenuModeHidden) _menu.alpha = 0; else [self showMenu];
++        UITapGestureRecognizer *three = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(threeFingerTap:)];
++        three.numberOfTouchesRequired = 3; three.cancelsTouchesInView = NO; three.delaysTouchesBegan = NO; three.delaysTouchesEnded = NO;
++        [self addGestureRecognizer:three];
+         NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
+         int l = saved ? (int)saved.integerValue : DM_GAME_PAD_LAYOUT;
+         _tap = l == 2 && dm_opmode() == 0;   // Tap only in handheld mode (env.txt's DM_OPMODE may have changed it)
+@@ -403,8 +503,18 @@ - (BOOL)customOffered { return !_padOff && !_tap; }
  - (BOOL)swapFace { return _swapFace; }
  - (int)padScale { return _padScale; }
  - (int)padOpacity { return _padOpacity; }
@@ -2595,7 +2638,7 @@ index c63b599c..1fdef43b 100644
      for (int c = 0; c < P_N; c++) if (_hidden[c]) return YES;
      return NO;
  }
-@@ -413,6 +511,8 @@ - (void)loadCustomPrefs {
+@@ -413,6 +523,8 @@ - (void)loadCustomPrefs {
      NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
      id swap = [d objectForKey:k_swap_face_key];
      if ([swap isKindOfClass:NSNumber.class]) _swapFace = [swap boolValue];
@@ -2604,7 +2647,7 @@ index c63b599c..1fdef43b 100644
      id sc = [d objectForKey:k_scale_key];
      int sci = 0;
      if (isExactInt(sc, &sci) && validScale(sci)) _padScale = sci;
-@@ -441,18 +541,22 @@ - (void)saveShowPrefs {
+@@ -441,18 +553,22 @@ - (void)saveShowPrefs {
  }
  - (void)applyOpacity {   // scale each leaf layer's colors directly so _controls.opacity stays 1 (no full-screen off-screen compositing pass)
      CGFloat op = _padOpacity / 100.0;
@@ -2633,7 +2676,7 @@ index c63b599c..1fdef43b 100644
      [CATransaction commit];
      [self refresh];
  }
-@@ -499,9 +603,10 @@ - (void)resetCustomPrefs {
+@@ -499,9 +615,10 @@ - (void)resetCustomPrefs {
      _swapFace = NO;
      memset(_hidden, 0, sizeof _hidden);
      _padScale = 100; _padOpacity = 100;
@@ -2645,7 +2688,7 @@ index c63b599c..1fdef43b 100644
      }
      [self applyOpacity]; [self applyLayout]; [self setNeedsLayout];
  }
-@@ -509,6 +614,7 @@ - (void)applyLayout {   // show / hide controls for Tap mode and per-control tog
+@@ -509,6 +626,7 @@ - (void)applyLayout {   // show / hide controls for Tap mode and per-control tog
      [CATransaction begin]; [CATransaction setDisableActions:YES];
      for (int b = 0; b < B_N; b++) _key[b].hidden = _tap || (b >= B_LEFT ? !self.dpadOn : (isClick(b) && !self.stickClicksOn));
      _ring.hidden = _knob.hidden = _tap || !self.leftStickOn;
@@ -2653,7 +2696,27 @@ index c63b599c..1fdef43b 100644
      [CATransaction commit];
  }
  - (BOOL)tapMode { return _tap; }
-@@ -569,13 +675,24 @@ - (CGPoint)portraitThumbCenter:(BOOL)right {
+@@ -534,9 +652,18 @@ - (void)showMenu {
+                                         animations:^{ self->_menu.alpha = 1; } completion:nil];
+     if (!_menuIsOpen && !_menuDragging) [self performSelector:@selector(fadeMenu) withObject:nil afterDelay:K_MENU_SHOWN];
+ }
++- (void)threeFingerTap:(UITapGestureRecognizer *)g { if (g.state == UIGestureRecognizerStateEnded && (_menuMode == DmMenuModeHidden || _menuMode == DmMenuModeFade)) [self showMenu]; }
++- (int)menuMode { return (int)_menuMode; }
++- (void)setMenuMode:(int)m {   // from the in-game menu: Dimmed, Auto-hide or Hidden, saved with the launcher's value it overrides
++    if (m < DmMenuModeDim || m > DmMenuModeHidden || m == DmMenuModeOff) return;
++    _menuMode = (DmMenuMode)m; _menu.hidden = NO;
++    const char *e = getenv("DM_MENU_BUTTON"); NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
++    [d setInteger:m forKey:k_menu_mode_key]; [d setObject:@(e ?: "") forKey:k_menu_env_key];
++    [self showMenu];
++}
+ - (void)fadeMenu {   // dim to 25% in Dimmed mode; fade to 0% in Auto-hide mode (UIKit hit-testing skips alpha 0)
+     if (_menu.hidden || _menuIsOpen || _menuDragging) return;
+-    CGFloat target = _menuMode == DmMenuModeFade ? 0 : K_MENU_IDLE_ALPHA;
++    CGFloat target = _menuMode == DmMenuModeFade || _menuMode == DmMenuModeHidden ? 0 : K_MENU_IDLE_ALPHA;
+     [UIView animateWithDuration:0.4 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
+                      animations:^{ self->_menu.alpha = target; } completion:nil];
+ }
+@@ -569,13 +696,24 @@ - (CGPoint)portraitThumbCenter:(BOOL)right {
  }
  - (CGPoint)faceCenter { CGRect s = self.corner; CGFloat u = self.u;
      if (self.portraitControls) return [self portraitThumbCenter:YES];
@@ -2682,7 +2745,7 @@ index c63b599c..1fdef43b 100644
      switch (b) { case B_A: return CGPointMake(c.x + g, c.y); case B_B: return CGPointMake(c.x, c.y + g); case B_X: return CGPointMake(c.x, c.y - g); default: return CGPointMake(c.x - g, c.y); } }
  - (CGPoint)stickHome {
      if (self.portraitControls) {
-@@ -584,10 +701,10 @@ - (CGPoint)stickHome {
+@@ -584,10 +722,10 @@ - (CGPoint)stickHome {
          return p;
      }
      CGRect s = self.corner;
@@ -2695,7 +2758,7 @@ index c63b599c..1fdef43b 100644
  - (BOOL)inRightArea:(CGPoint)p { CGRect b = _layout.controls; return p.x >= CGRectGetMaxX(b) - b.size.width * K_RSWIPE; }
  - (CGPoint)dpadCenter {
      if (self.portraitControls) {
-@@ -597,19 +714,29 @@ - (CGPoint)dpadCenter {
+@@ -597,19 +735,32 @@ - (CGPoint)dpadCenter {
      }
      if (!self.leftStickOn) return self.stickHome;   // D-pad-only: sit in the bottom-left thumb corner
      CGRect s = self.corner; CGFloat u = self.u;
@@ -2718,12 +2781,15 @@ index c63b599c..1fdef43b 100644
      CGFloat edge = _layout.separated ? 22 : 0;
 -    return side(s, b == B_ZR || b == B_R, MAX((z ? K_ZL_X : K_L_X) * u, edge), CGRectGetMinY(s) + MAX((z ? K_ZL_Y : K_L_Y) * u, edge)); }
 -- (CGFloat)dropR:(int)b { return (b == B_ZL || b == B_ZR ? K_ZL_R : K_L_R) * self.u; }
++    if (PERSONA) return [self shift:side(s, b == B_R, MAX(PK_SH_X * u, edge), CGRectGetMinY(s) + MAX(PK_SH_Y * u, edge)) group:dropGroup(b)];
 +    return [self shift:side(s, b == B_ZR || b == B_R, MAX((z ? K_ZL_X : K_L_X) * u, edge), CGRectGetMinY(s) + MAX((z ? K_ZL_Y : K_L_Y) * u, edge)) group:dropGroup(b)]; }
-+- (CGFloat)dropR:(int)b { if (PERSONA && b == B_ZR) return PK_DASH_R * self.u * g_gscale[G_FACE]; if (PERSONA && b == B_L) return self.barR; return (b == B_ZL || b == B_ZR ? K_ZL_R : K_L_R) * self.u * g_gscale[dropGroup(b)]; }
++- (CGFloat)dropR:(int)b { if (PERSONA && b == B_ZR) return PK_DASH_R * self.u * g_gscale[G_FACE]; if (PERSONA && b == B_L) return self.barR; if (PERSONA) return PK_SH_R * self.u * g_gscale[dropGroup(b)]; return (b == B_ZL || b == B_ZR ? K_ZL_R : K_L_R) * self.u * g_gscale[dropGroup(b)]; }
++- (CGFloat)clickR:(int)b { return (PERSONA ? PK_CLK_R : K_CLICK_R) * self.u * g_gscale[dropGroup(b)]; }
  - (CGPoint)clickCenter:(int)b { CGRect s = self.safe; CGFloat u = self.u; CGFloat edge = _layout.separated ? 22 : 0;
 -    return side(s, b == B_RS, MAX(K_CLICK_X * u, edge), CGRectGetMinY(s) + MAX(K_ZL_Y * u, edge)); }
 -- (CGRect)pillRect:(int)b { CGRect s = self.safe; CGFloat u = self.u, w = K_PILL_W * u, h = K_PILL_H * u;
 -    CGPoint c = CGPointMake(CGRectGetMidX(s) + (b == B_PLUS ? K_PILL_DX : -K_PILL_DX) * u, CGRectGetMinY(s) + MAX(K_PILL_Y * u, _layout.separated ? 14 : 0));   // − on the left, + on the right
++    if (PERSONA) return [self shift:side(s, b == B_RS, MAX(PK_CLK_X * u, edge), CGRectGetMinY(s) + MAX(PK_SH_Y * u, edge)) group:dropGroup(b)];
 +    return [self shift:side(s, b == B_RS, MAX(K_CLICK_X * u, edge), CGRectGetMinY(s) + MAX(K_ZL_Y * u, edge)) group:dropGroup(b)]; }
 +- (CGRect)pillRect:(int)b {
 +    if (PERSONA) { CGPoint c = [self barPos:b == B_PLUS ? 0 : 2]; CGFloat r = self.barR; return CGRectMake(c.x - r, c.y - r, 2 * r, 2 * r); }
@@ -2732,7 +2798,7 @@ index c63b599c..1fdef43b 100644
      return CGRectMake(c.x - w / 2, c.y - h / 2, w, h); }
  - (CGPoint)defaultMenuCenter { CGRect s = self.safe; return CGPointMake(CGRectGetMidX(s), CGRectGetMinY(s) + MAX(K_PILL_Y * self.u, _layout.separated ? 14 : 0)); }
  - (CGFloat)menuHitRadius { return MAX(K_MENU_R * self.u * 1.6, 22); }
-@@ -632,7 +759,7 @@ - (BOOL)menuPositionLeavesControlsFree:(CGPoint)p {   // keep the gear's hit are
+@@ -632,12 +783,12 @@ - (BOOL)menuPositionLeavesControlsFree:(CGPoint)p {   // keep the gear's hit are
      if (self.leftStickOn && dist(p, self.stickHome) <= [self stickR:0] + hr) return NO;
      if (self.dpadOn && dist(p, self.dpadCenter) <= self.dpadR + hr) return NO;
      if (dist(p, self.faceCenter) <= self.faceGap + mr) return NO;
@@ -2741,7 +2807,22 @@ index c63b599c..1fdef43b 100644
      for (int i = 0; i < (int)(sizeof k_btns / sizeof *k_btns); i++) {
          int b = k_btns[i];
          if (isClick(b) && !self.stickClicksOn) continue;
-@@ -713,7 +840,7 @@ - (BOOL)menuTakes:(CGPoint)p {   // the menu button takes a touch in its hit cir
+         if (isDrop(b)) { if (dist(p, [self dropCenter:b]) <= [self dropR:b] + hr) return NO; }
+-        else if (isClick(b)) { if (dist(p, [self clickCenter:b]) <= K_CLICK_R * u + hr) return NO; }
++        else if (isClick(b)) { if (dist(p, [self clickCenter:b]) <= [self clickR:b] + hr) return NO; }
+         else { if (rectDist(p, [self pillRect:b]) <= mr + 4 * u) return NO; }
+     }
+     return YES;
+@@ -685,7 +836,7 @@ - (void)dragMenu:(UIPanGestureRecognizer *)pan {
+ - (CGFloat)buttonDistance:(int)b point:(CGPoint)p {
+     CGFloat u = self.u;
+     if (isDrop(b)) return dist(p, [self dropCenter:b]) / MAX([self dropR:b] * 1.35, _layout.separated ? 22 : 0);
+-    if (isClick(b)) return dist(p, [self clickCenter:b]) / MAX(K_CLICK_R * u * 1.35, _layout.separated ? 22 : 0);
++    if (isClick(b)) return dist(p, [self clickCenter:b]) / MAX([self clickR:b] * 1.35, _layout.separated ? 22 : 0);
+     CGRect r = CGRectInset([self pillRect:b], -8 * u, -8 * u);
+     if (!_layout.separated && !CGRectContainsPoint(r, p)) return CGFLOAT_MAX;
+     CGFloat w = MAX(r.size.width, _layout.separated ? 28 : 0), h = MAX(r.size.height, _layout.separated ? 28 : 0);
+@@ -713,7 +864,7 @@ - (BOOL)menuTakes:(CGPoint)p {   // the menu button takes a touch in its hit cir
  }
  - (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count)
      uint64_t m = 0; CGFloat r = self.faceHitR;
@@ -2750,7 +2831,7 @@ index c63b599c..1fdef43b 100644
      return m;
  }
  - (uint64_t)dpadAt:(CGPoint)p {   // 8 directions: 45° each, diagonals press two keys; a small centre circle counts as none
-@@ -767,6 +894,12 @@ - (void)recompute {
+@@ -767,6 +918,12 @@ - (void)recompute {
  - (void)pushGame {
      CGRect b = _layout.game;
      if (b.size.width <= 0 || b.size.height <= 0) { dm_touch_set(NULL, 0); return; }
@@ -2763,7 +2844,7 @@ index c63b599c..1fdef43b 100644
      dm_touch t[16]; int n = 0;
      for (int i = 0; i < 16; i++) if (_game[i]) {
          CGPoint p = dm_game_touch_point(b, [_game[i] locationInView:self]);
-@@ -786,7 +919,7 @@ - (BOOL)controlAt:(CGPoint)p {
+@@ -786,7 +943,7 @@ - (BOOL)controlAt:(CGPoint)p {
      if (_padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return NO;
      if (_tap) return NO;
      if ([self btnAt:p] >= 0) return YES;
@@ -2772,7 +2853,7 @@ index c63b599c..1fdef43b 100644
      if (self.dpadOn && dist(p, self.dpadCenter) / MAX(self.dpadR * K_DPAD_GRAB, _layout.separated ? 22 : 0) < 1) return YES;
      if (self.leftStickOn && !_stick[0] && dist(p, self.stickHome) / MAX([self stickR:0] * K_STICK_GRAB, _layout.separated ? 22 : 0) < 1) return YES;
      return self.rightStickOn && !_stick[1] && [self inRightArea:p];
-@@ -797,9 +930,82 @@ - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+@@ -797,11 +954,84 @@ - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
          if (_menu.alpha == 0) _menuRevealedAt = e.timestamp;
          [self showMenu];
      }
@@ -2854,9 +2935,12 @@ index c63b599c..1fdef43b 100644
  - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
 +    if (_editing) { [self editTouches:e phase:0]; return; }
      BOOL game = NO;
-     if (_menuMode == DmMenuModeFade) [self showMenu];
+-    if (_menuMode == DmMenuModeFade) [self showMenu];
++    if (_menuMode == DmMenuModeFade || _menuMode == DmMenuModeHidden) [self showMenu];
      for (UITouch *t in ts) {
-@@ -811,7 +1017,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+         if (_padOff) { game |= [self gameBegin:t]; continue; }
+         CGPoint p = [t locationInView:self];
+@@ -811,7 +1041,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
          if (_tap) { game |= [self gameBegin:t]; continue; }
          // diamond, D-pad, left stick: take the one with the smallest distance / grab radius, if it is <= 1
          CGFloat best = 1; int kind = C_NONE, idx = 0;
@@ -2865,7 +2949,7 @@ index c63b599c..1fdef43b 100644
          if (self.dpadOn) { CGFloat d = dist(p, self.dpadCenter) / MAX(self.dpadR * K_DPAD_GRAB, _layout.separated ? 22 : 0); if (d < best) { best = d; kind = C_DPAD; } }
          if (self.leftStickOn && !_stick[0]) { CGFloat s = dist(p, self.stickHome) / MAX([self stickR:0] * K_STICK_GRAB, _layout.separated ? 22 : 0); if (s < best) { best = s; kind = C_STICK; } }
          if (kind == C_NONE && self.rightStickOn && !_stick[1] && [self inRightArea:p]) { kind = C_STICK; idx = 1; _rCentre = p; }   // the right stick: centred where the touch lands
-@@ -824,6 +1030,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+@@ -824,6 +1054,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
      [self recompute];
  }
  - (void)touchesMoved:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
@@ -2873,7 +2957,7 @@ index c63b599c..1fdef43b 100644
      BOOL game = NO;
      for (UITouch *t in ts) {
          uint64_t v = [_owner objectForKey:t].unsignedLongLongValue; int c = (int)(v & 0xff); CGPoint p = [t locationInView:self];
-@@ -846,8 +1053,8 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
+@@ -846,8 +1077,8 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
      if (game) [self pushGame];
      [self recompute];
  }
@@ -2884,7 +2968,7 @@ index c63b599c..1fdef43b 100644
  - (void)reset { [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0] = _stick[1] = nil; for (int i = 0; i < 16; i++) _game[i] = nil; [self pushGame]; [self recompute]; }
  
  // ---- Shapes ----
-@@ -872,6 +1079,91 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
+@@ -872,6 +1103,91 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
      CGPathCloseSubpath(p); return p;
  }
  static void setPath(CAShapeLayer *l, CGPathRef p) { l.path = p; l.shadowPath = p; CGPathRelease(p); }
@@ -2976,16 +3060,16 @@ index c63b599c..1fdef43b 100644
  static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
      CTFontRef f = CTFontCreateUIFontForLanguage(kCTFontUIFontEmphasizedSystem, fs, NULL);
      t.font = f; t.fontSize = fs;
-@@ -896,7 +1188,7 @@ - (void)layoutSubviews {
+@@ -896,7 +1212,7 @@ - (void)layoutSubviews {
              BOOL right = b == B_ZR || b == B_R; CGPoint c = [self dropCenter:b];
              setPath(_key[b], dropPath(c, [self dropR:b], right ? -M_PI_4 : -3 * M_PI_4, 4 * u)); placeLabel(_label[b], c, 16 * u);   // tip toward the near top corner
          } else if (isClick(b)) {
 -            CGPoint c = [self clickCenter:b]; setPath(_key[b], circlePath(c, K_CLICK_R * u)); placeLabel(_label[b], c, 13 * u);
-+            CGPoint c = [self clickCenter:b]; setPath(_key[b], circlePath(c, K_CLICK_R * u * g_gscale[dropGroup(b)])); placeLabel(_label[b], c, 13 * u);
++            CGPoint c = [self clickCenter:b]; setPath(_key[b], circlePath(c, [self clickR:b])); placeLabel(_label[b], c, 13 * u);
          } else {
              CGRect rc = [self pillRect:b];
              setPath(_key[b], CGPathCreateWithRoundedRect(rc, rc.size.height / 2, rc.size.height / 2, NULL)); placeLabel(_label[b], CGPointMake(CGRectGetMidX(rc), CGRectGetMidY(rc)), 18 * u);
-@@ -905,6 +1197,14 @@ - (void)layoutSubviews {
+@@ -905,6 +1221,14 @@ - (void)layoutSubviews {
      static const struct { int b; CGFloat angle; } arms[] = {{B_UP, 0}, {B_RIGHT, M_PI_2}, {B_DOWN, M_PI}, {B_LEFT, -M_PI_2}};   // the same arm in 90° steps
      CGFloat dScale = self.dpadR / K_DPAD_R;   // matches u beside the left stick; scales arms proportionally when expanded to K_STICK_R
      for (int i = 0; i < 4; i++) setPath(_key[arms[i].b], armPath(self.dpadCenter, self.dpadR, K_ARM_W * dScale, K_ARM_IN * dScale, arms[i].angle, 6 * dScale));
@@ -3000,7 +3084,7 @@ index c63b599c..1fdef43b 100644
      CGFloat mr = K_MENU_R * u; CGPoint mc = self.menuCenter;
      if (_menuDragging) {
          CGRect area = self.menuTravelArea;
-@@ -916,21 +1216,66 @@ - (void)layoutSubviews {
+@@ -916,21 +1240,82 @@ - (void)layoutSubviews {
      _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
      [_menu setImage:[UIImage systemImageNamed:@"gearshape.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 * u weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
      setPath(_ring, circlePath(self.stickHome, [self stickR:0]));
@@ -3025,10 +3109,16 @@ index c63b599c..1fdef43b 100644
 +    CGPathAddArc(g, NULL, c.x, c.y, r * 0.68, M_PI * 1.16, M_PI * 1.28, NO);
 +    _gloss[b].path = g; CGPathRelease(g);
 +}
++- (void)personaNamedKey:(int)b at:(CGPoint)c r:(CGFloat)r {   // a round glass key with its button name in the middle (ZL, R, L3, R3)
++    [self personaKey:b slot:b at:c r:r];
++    CATextLayer *t = _label[b]; t.string = b == B_ZL ? @"ZL" : b == B_R ? @"R" : b == B_LS ? @"L3" : @"R3";
++    placeLabel(t, c, r * 0.62); t.frame = CGRectMake(c.x - r, t.frame.origin.y, 2 * r, t.frame.size.height);
++}
 +- (void)personaLayout:(CGFloat)k {   // persona: the keys' shapes, icons and names, the bar's line, the stick's chevrons and mask (k: the knob radius)
 +    CGFloat u = self.u;
 +    for (int b = B_A; b <= B_Y; b++) [self personaKey:b slot:[self faceSlot:b] at:[self facePos:b] r:[self faceRFor:b]];
 +    [self personaKey:B_ZR slot:B_ZR at:[self dropCenter:B_ZR] r:[self dropR:B_ZR]];
++    for (int i = 0; i < 2; i++) { int sh = i ? B_R : B_ZL, ck = i ? B_RS : B_LS; [self personaNamedKey:sh at:[self dropCenter:sh] r:[self dropR:sh]]; [self personaNamedKey:ck at:[self clickCenter:ck] r:[self clickR:ck]]; }
 +    CGFloat br = self.barR;
 +    [self personaKey:B_PLUS slot:B_PLUS at:[self barPos:0] r:br];
 +    [self personaKey:B_L slot:B_L at:[self barPos:1] r:br];
@@ -3040,6 +3130,16 @@ index c63b599c..1fdef43b 100644
 +    CGPathMoveToPoint(d, NULL, z.x + br + gap, z.y); CGPathAddLineToPoint(d, NULL, z.x + br + ext, z.y);
 +    CGPathMoveToPoint(d, NULL, a.x - br - ext - 3 * u, a.y + 5 * u); CGPathAddLineToPoint(d, NULL, a.x - br - ext + 3 * u, a.y - 5 * u);
 +    CGPathMoveToPoint(d, NULL, z.x + br + ext - 3 * u, z.y + 5 * u); CGPathAddLineToPoint(d, NULL, z.x + br + ext + 3 * u, z.y - 5 * u);
++    for (int i = 0; i < 2; i++) {   // the top corners: a thin line from the shoulder key inward (through its stick click when shown), a slanted tick at the end
++        int sh = i ? B_R : B_ZL, ck = i ? B_RS : B_LS; CGFloat dir = i ? -1 : 1, sr = [self dropR:sh];
++        CGPoint p = [self dropCenter:sh], q = [self clickCenter:ck]; BOOL clicks = self.stickClicksOn; CGFloat end;
++        if (clicks) { CGFloat cr = [self clickR:ck];
++            CGPathMoveToPoint(d, NULL, p.x + dir * (sr + gap), p.y); CGPathAddLineToPoint(d, NULL, q.x - dir * (cr + gap), q.y);
++            CGPathMoveToPoint(d, NULL, q.x + dir * (cr + gap), q.y); end = q.x + dir * (cr + 30 * u);
++        } else { CGPathMoveToPoint(d, NULL, p.x + dir * (sr + gap), p.y); end = p.x + dir * (sr + 30 * u); }
++        CGPathAddLineToPoint(d, NULL, end, p.y);
++        CGPathMoveToPoint(d, NULL, end - 3 * u, p.y + 5 * u); CGPathAddLineToPoint(d, NULL, end + 3 * u, p.y - 5 * u);
++    }
 +    if (self.leftStickOn) {   // the stick ring: a chevron toward each direction, two streaks at the upper left
 +        CGPoint c = self.stickHome; CGFloat R = [self stickR:0];
 +        for (int i = 0; i < 4; i++) {
@@ -3069,7 +3169,7 @@ index c63b599c..1fdef43b 100644
      [CATransaction commit];
  }
  
-@@ -1412,8 +1757,14 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+@@ -1412,8 +1797,16 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
  void dm_pad_scale_set(int pct) { [g_view setPadScale:pct]; }
  int dm_pad_opacity(void) { return g_view ? [g_view padOpacity] : 100; }
  void dm_pad_opacity_set(int pct) { [g_view setPadOpacity:pct]; }
@@ -3078,6 +3178,8 @@ index c63b599c..1fdef43b 100644
 +const char *dm_pad_color_name(int i) { return i >= 0 && i < PC_N ? pc_names[i] : ""; }
 +unsigned dm_pad_color_rgb(int i) { return i >= 0 && i < PC_N ? (unsigned)pc_rgb[i][0] << 16 | (unsigned)pc_rgb[i][1] << 8 | pc_rgb[i][2] : 0; }
 +void dm_pad_color_set(int i) { [g_view setPadColor:i]; }
++int dm_menu_mode(void) { return g_view ? [g_view menuMode] : 0; }
++void dm_menu_mode_set(int m) { [g_view setMenuMode:m]; }
  bool dm_pad_custom_changed(void) { return g_view && [g_view customChanged]; }
  void dm_pad_custom_reset(void) { [g_view resetCustomPrefs]; }
 +void dm_pad_edit_begin(void) { dispatch_async(dispatch_get_main_queue(), ^{ [g_view editBegin]; }); }   // the in-game menu's Edit controls (GameMenu.swift)
@@ -3085,7 +3187,7 @@ index c63b599c..1fdef43b 100644
      dispatch_async(dispatch_get_main_queue(), ^{
          for (GCController *c in GCController.controllers) dm_motion_rearm(c);
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index b15849e3..4dc86e04 100644
+index b15849e3..5c7a0eb3 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -71,7 +71,8 @@ private func gameMenuItems() -> [UIMenuElement] {
@@ -3098,7 +3200,7 @@ index b15849e3..4dc86e04 100644
      return items
  }
  
-@@ -86,6 +87,17 @@ private func touchControlsMenu() -> UIMenu {
+@@ -86,6 +87,24 @@ private func touchControlsMenu() -> UIMenu {
          UIAction(title: "\(pct)%", state: curOpacity == pct ? .on : .off) { _ in dm_pad_opacity_set(Int32(pct)) }
      }
      let opacity = UIMenu(title: "Opacity", options: .singleSelection, children: opacities)
@@ -3113,10 +3215,17 @@ index b15849e3..4dc86e04 100644
 +        }
 +        looks.append(UIMenu(title: "Color", image: UIImage(systemName: "paintpalette"), options: .singleSelection, children: colors))
 +    }
++    let curMenu = dm_menu_mode()
++    if curMenu != 2 {   // the gear itself: Off is only in the launcher (the gear is the way into this menu)
++        let modes = [(Int32(0), "Dimmed"), (Int32(1), "Auto-hide"), (Int32(3), "Hidden (3-finger tap shows it)")].map { m, title in
++            UIAction(title: title, state: curMenu == m ? .on : .off) { _ in dm_menu_mode_set(m) }
++        }
++        looks.append(UIMenu(title: "Menu button", image: UIImage(systemName: "gearshape"), options: .singleSelection, children: modes))
++    }
      let swapOn = dm_pad_swap_face()
      let swap = UIAction(title: "Swap A/B and X/Y", state: swapOn ? .on : .off) { _ in dm_pad_swap_face_set(!swapOn) }
      let toggles = [(Int32(0), "Left stick"), (Int32(1), "D-pad"), (Int32(2), "Right stick"), (Int32(3), "L3 / R3")].map { id, title in
-@@ -93,7 +105,7 @@ private func touchControlsMenu() -> UIMenu {
+@@ -93,7 +112,7 @@ private func touchControlsMenu() -> UIMenu {
          return UIAction(title: title, state: on ? .on : .off) { _ in dm_pad_control_set(id, !on) }
      }
      var groups: [UIMenuElement] = [
@@ -6091,10 +6200,10 @@ index 2e51b4d8..1fab058d 100644
  # ---- Binding: what a patch's correctness is anchored to, from the loosest (GitHub issue #635). A patch is at its goal when its binding is the loosest it could have; the gap between the two
  # is the work list. A patch file's BINDING is a list of {'what', 'now', 'goal', 'purpose', 'why'} with an optional 'blocked' (why the gap cannot close yet) or 'kept' (why it stays
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 57082d52..63ef0db9 100644
+index 57082d52..aac8a7eb 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -216,7 +216,7 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -216,10 +216,10 @@ class LauncherSettingsTests(unittest.TestCase):
      def test_iphone_switches_only_on_the_iphone(self):   # the frame-rate counter, touch feedback and menu button are the iOS front end's (front_ios.m, DmGamepad.m)
          ios, mac = build(BOTW, 'nvn'), build(BOTW, 'nvn', 'mac')
          self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
@@ -6102,7 +6211,11 @@ index 57082d52..63ef0db9 100644
 +        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_MENU_BUTTON', 'DM_ROTATION', 'DM_VIEWPORT_CUSTOM', 'DM_VIEWPORT_SCALE', 'DM_VIEWPORT_X', 'DM_VIEWPORT_Y', 'DM_SCREEN_FILL'})
          menu = ios['DM_MENU_BUTTON']
          self.assertEqual((menu['section'], menu['kind'], menu['default']), ('Controls', 'choice', 'dim'))
-         self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['off', 'Off']])
+-        self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['off', 'Off']])
++        self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['hide', 'Hidden (3-finger tap shows it)'], ['off', 'Off']])
+         self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
+         self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_PAD_BACKGROUND', 'DM_KBD_PLAYER', 'DM_PAUSE_ON_FOCUS_LOSS'})   # Mac-only Display mode, NVN texture filtering, controllers in the background, keyboard mode and focus pause
+         self.assertNotIn('DM_NVN_ANISO', build('0100535012974000', 'vulkan', 'mac'))
 @@ -278,7 +278,7 @@ class LauncherSettingsTests(unittest.TestCase):
              listed = settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')
          rows = {s['env']: s for s in listed['settings']}
@@ -6163,7 +6276,7 @@ index 7fbabb97..a3f7d92d 100644
      from nso_syms import defined
      from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 0c97cd8e..acaed1e2 100644
+index 0c97cd8e..39c2ce09 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
 @@ -136,6 +136,7 @@ DM_KEYS	switch	Scripted input: `<seconds or f<frame>>:<key>[+key][~hold or ~f<fr
@@ -6174,15 +6287,17 @@ index 0c97cd8e..acaed1e2 100644
  DM_LAUNCH_PARAM	path	File whose bytes `oe::TryPopLaunchParameter` returns once; `oe::ExecuteProgram` sets it for the program it starts; a relaunch removes it
  DM_LINK_VTICK	switch	`0` keeps the system's display-link rate on 144 or 165 Hz Mac screens; by default the link counts only the refreshes nearest a steady 1/60 s clock
  DM_LOADHASH	diagnostic	`=1` logs an address-independent SHA-256 per module after loading
-@@ -146,6 +147,8 @@ DM_MEMSTAT	diagnostic	`=<tsv>` writes one line per second of memory accounting:
+@@ -146,7 +147,9 @@ DM_MEMSTAT	diagnostic	`=<tsv>` writes one line per second of memory accounting:
  DM_MEMSTAT_DUMP	diagnostic	`=<seconds>`: with `DM_MEMSTAT`, at that second writes every VM region of 1 MiB or more to `<tsv>.regions`
  DM_MEMSTAT_WALK	diagnostic	`=<seconds>`: with `DM_MEMSTAT`, walks VM regions for the class breakdown every N seconds (default 1; walking every second costs about 9 M cycles a frame on another core in OoT), while the totals stay per second and intermediate lines repeat the last walk's class columns
  DM_MEM_CAP_GB	switch	`=<GB>`: the memory watchdog exits when resident memory exceeds that many GB (default 24 on the Mac, none on iOS; `0` turns it off)
+-DM_MENU_BUTTON	player	iPhone and iPad in-game menu button (startup-only): `dim` (default) dims the draggable gear to 25% after three idle seconds and brightens when touched; `fade` fades it to 0% until any touch reveals it without opening the menu; `off` hides it completely
 +DM_MEM_HEADROOM	diagnostic	`=<MB>` stands in for the headroom to the process memory limit that the memory-pressure response reads (on iOS `os_proc_available_memory()`, unknown elsewhere): under 300 MB asks for tier 1, under 150 MB for tier 2; sampled every 30 frames. Tests the response on the Mac
 +DM_MEM_TRIM	diagnostic	`=<frame>:<tier>,…` asks for the memory-pressure trim of that tier (1 or 2) once the game reaches that frame, in the order given, and logs `memory pressure: tier N (test switch …)`; tests the response on the Mac
- DM_MENU_BUTTON	player	iPhone and iPad in-game menu button (startup-only): `dim` (default) dims the draggable gear to 25% after three idle seconds and brightens when touched; `fade` fades it to 0% until any touch reveals it without opening the menu; `off` hides it completely
++DM_MENU_BUTTON	player	iPhone and iPad in-game menu button (startup-only): `dim` (default) dims the draggable gear to 25% after three idle seconds and brightens when touched; `fade` fades it to 0% until any touch reveals it without opening the menu; `hide` keeps it at 0% until a three-finger tap shows it (the in-game menu can also pick Dimmed, Auto-hide or Hidden, saved until this value changes); `off` hides it completely
  DM_METAL_CAPTURE	diagnostic	`=1` makes `build_ipa.sh` produce a build that can write GPU frame captures (`MetalCaptureEnabled` in `Info.plist`), for `DM_GPU_CAPTURE`
  DM_METAL_HUD	player	`1` shows Apple's Metal performance HUD over the game (frame rate, frame and GPU time, memory)
+ DM_MIC	player	`1` lets a game use the Mac's microphone through SDK polling input streams or legacy AudioIn, after macOS grants access. Off by default. A packed Mac app asks before launching the host, including with the settings window hidden
 @@ -164,6 +167,11 @@ DM_MSL_LIB_COPY	diagnostic	`1` disables whole-image slicing and copies every `.m
  DM_NDVE_ENGINE	switch	`0` runs the movie networks the host takes (Ocarina of Time's title and opening movies, Tears of the Kingdom – Switch 2 Edition's cutscenes) as the games' translated dispatches instead of the host's kernels (dm/gfx/msl/ndve_engine.metal, on by default: the network's own picture at about a quarter of a movie frame's GPU time on an M2 Pro, half on an M4 Pro); `ab` alternates with DM_AB; `check` runs the game's dispatches and the host's network beside them and logs every 300 frames how many texels of the two differ, and how many by more than 1/255. The host's kernels take only the models they were written for, bound by their shaders' keys and their weights' layout (docs/reference/shaders.md, The NDVE movie network by the host)
  DM_NETWORK	player	`lan` carries the game's LAN sockets (`IP_TTL=1`, on-link isolation, additive broadcast + peer fanout), discovers other players on Wi-Fi (`lan_discovery.m`; wired peers or a Switch running `ldn_mitm` can be entered via `DM_LAN_PEERS`; the launcher asks for local network access), runs `nn::ldn` local wireless over the LAN (`hle_ldn.c`, `ldn_mitm` UDP/TCP 11452 protocol, AP and station roles), allows `nn::pctl` free communication and `nn::friends` play-history keys, honors `nn::nifm::SetLocalNetworkMode`, and resolves numeric IP literals locally; `online` enables unrestricted IPv4 sockets without on-link isolation or discovery plus cancellable system IPv4 DNS resolution (`hle_net_resolve.c`), `nn::ssl` TLS over guest sockets (`hle_ssl.c` / `hle_ssl_apple.m`, up to TLS 1.2 with `SecTrust`), `nn::pctl` free communication, and `nn::friends` play-history keys; `off` or unset does none of these (local UDP/EventFd only, no socket thread or timer). Nintendo online services stay offline, and `nn::ssl` stays offline in `off` and `lan`

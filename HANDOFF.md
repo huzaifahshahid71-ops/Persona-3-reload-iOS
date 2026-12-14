@@ -55,6 +55,13 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
+## V7 (2026-12-14 22:46)
+
+- **ZL, L3, R3, R** restyled for the persona theme: round glass keys with the button name, mirrored in the top corners (ZL+L3 left, R3+R right; `PK_SH_*`, `PK_CLK_*`, `personaNamedKey`), joined by a thin line with a slanted end tick. Button names, not actions (their P3R roles are unverified).
+- **Menu button Hidden mode** (`DM_MENU_BUTTON=hide`, `DmMenuModeHidden`): the gear stays at 0% until a three-finger tap shows it for 3 s. Also choosable in-game (Touch controls › Menu button: Dimmed / Auto-hide / Hidden; bridge `dm_menu_mode*`), saved as `DmMenuMode` with the launcher value it overrode (`DmMenuModeEnv`); a changed launcher value wins.
+- **Texture memory** options: Game's own, 1500, 1250, 1000, 700, 500, 300, 200, 100, 50, 25 MB (the host has no lower limit).
+- Incremental build (game files, rewrite and shaders reused), 3 files compiled.
+
 ## V6 (2026-12-14 22:28)
 
 - **Touch controls redesigned** (theme 3, `DmGamepad.m`): white-ish round glass buttons with thin rims, gloss streaks, icon + label. Right cluster ATTACK (Y, largest), TALK (A), PERSONA (X), BACK (B), DASH (ZR); bottom-centre bar MENU (+), MAP (L), NAVI (−) with slanted end ticks; stick ring with chevrons and a Persona mask on the knob. ZL, R, L3/R3, D-pad unchanged. Button roles are a best guess from PC/console guides, not checked against the Switch prompts.
