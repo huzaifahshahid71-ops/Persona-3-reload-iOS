@@ -10,6 +10,7 @@ of the game.
 | Build | What changed | Result |
 |---|---|---|
 | P3R-V1 | Fix for Unreal's 62 GiB address-space reservation (`ue_region.py` learns the Switch 2 option name `SageVirtualAddressSpaceSize`) | Plays at a smooth 60 fps on iPhone |
+| P3R-V8 | Top-corner keys show their actions (Shift, Recover, Log, Camera) with icons | Built |
 | P3R-V7 | ZL / L3 / R3 / R restyled and mirrored in the top corners, menu button can be hidden (three-finger tap shows it), Texture memory 25 MB to 1500 MB | Built |
 | P3R-V6 | New touch controls (white glass buttons with icons and labels, choose their color in Touch controls › Color), Persona-style ALL SETTINGS page, Texture detail setting and Texture memory down to 100 MB for 6 GB phones | Built |
 | P3R-V5 | Texture memory setting (lower it on 6 GB phones such as the iPhone 15), GitHub button in the launcher | Built |

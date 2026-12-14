@@ -55,6 +55,11 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
+## V8 (2026-12-14 22:49)
+
+- ZL / R / L3 / R3 show their P3R actions with icons, like the other keys: **SHIFT** (ZL, battle Shift), **RECOVER** (R, field Auto-Recover; Assist in battle), **LOG** (L3, conversation log), **CAMERA** (R3, centre camera). From the PS/Xbox guides (LT/RB/L3/R3 by position). Slightly bigger keys (`PK_SH_R` 27, `PK_CLK_R` 22).
+- Fixed: the saved in-game menu-button choice was read through an `NSInteger *` passed as `int *` (V7 bug; could misread the saved mode).
+
 ## V7 (2026-12-14 22:46)
 
 - **ZL, L3, R3, R** restyled for the persona theme: round glass keys with the button name, mirrored in the top corners (ZL+L3 left, R3+R right; `PK_SH_*`, `PK_CLK_*`, `personaNamedKey`), joined by a thin line with a slanted end tick. Button names, not actions (their P3R roles are unverified).

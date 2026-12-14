@@ -2440,7 +2440,7 @@ index 2422aca5..b4c9828e 100644
  bool dm_setting_live(const char *env, const char *value);   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
  #ifdef __cplusplus
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index c63b599c..0e475d70 100644
+index c63b599c..b9bb710d 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -209,10 +209,11 @@ static void phone_motion_start(UIView *body) {
@@ -2539,9 +2539,9 @@ index c63b599c..0e475d70 100644
 +static const CGFloat PK_X = 72, PK_Y = 70,                  // the cluster centre from the outer edge and the bottom
 +    PK_DASH_X = 16, PK_DASH_Y = -94, PK_DASH_R = 24,       // Dash: offset from the cluster centre, radius
 +    PK_BAR_Y = 30, PK_BAR_DX = 66, PK_BAR_R = 21,          // the bottom bar: centre from the bottom, key spacing, key radius
-+    PK_SH_X = 50, PK_SH_Y = 42, PK_SH_R = 25,              // ZL and R: mirrored in the top corners, centre from the outer edge and the top, radius
-+    PK_CLK_X = 110, PK_CLK_R = 19;                         // L3 and R3: inward of them on the same line
-+static NSString *const pk_names[B_N] = {[B_A] = @"TALK", [B_B] = @"BACK", [B_X] = @"PERSONA", [B_Y] = @"ATTACK", [B_ZR] = @"DASH", [B_L] = @"MAP", [B_PLUS] = @"MENU", [B_MINUS] = @"NAVI"};
++    PK_SH_X = 52, PK_SH_Y = 44, PK_SH_R = 27,              // ZL and R: mirrored in the top corners, centre from the outer edge and the top, radius
++    PK_CLK_X = 116, PK_CLK_R = 22;                         // L3 and R3: inward of them on the same line
++static NSString *const pk_names[B_N] = {[B_ZL] = @"SHIFT", [B_R] = @"RECOVER", [B_LS] = @"LOG", [B_RS] = @"CAMERA", [B_A] = @"TALK", [B_B] = @"BACK", [B_X] = @"PERSONA", [B_Y] = @"ATTACK", [B_ZR] = @"DASH", [B_L] = @"MAP", [B_PLUS] = @"MENU", [B_MINUS] = @"NAVI"};
  
  - (instancetype)initWithFrame:(CGRect)f {
      if ((self = [super initWithFrame:f])) {
@@ -2590,7 +2590,7 @@ index c63b599c..0e475d70 100644
 +            [_controls insertSublayer:_deco atIndex:0];   // behind the keys
 +            _emblem = [CAShapeLayer layer]; _emblem.fillColor = nil; _emblem.lineWidth = 1.6; _emblem.lineCap = kCALineCapRound; _emblem.lineJoin = kCALineJoinRound;
 +            [_knob addSublayer:_emblem];
-+            for (int b = 0; b < B_N; b++) if (_icon[b] || b == B_ZL || b == B_R || isClick(b)) {
++            for (int b = 0; b < B_N; b++) if (_icon[b]) {
 +                CAShapeLayer *g = [CAShapeLayer layer]; g.fillColor = nil; g.lineWidth = 1.4; g.lineCap = kCALineCapRound; [_key[b] addSublayer:g]; _gloss[b] = g;
 +            }
 +        }
@@ -2605,7 +2605,7 @@ index c63b599c..0e475d70 100644
          else _menuMode = DmMenuModeDim;
 -        _menu.hidden = _menuMode == DmMenuModeOff;   // read once per start: the gear is the only way into the in-game menu, so that menu does not offer this switch
 -        [self showMenu];
-+        NSUserDefaults *md = NSUserDefaults.standardUserDefaults; NSInteger savedMode;
++        NSUserDefaults *md = NSUserDefaults.standardUserDefaults; int savedMode;
 +        if (isExactInt([md objectForKey:k_menu_mode_key], &savedMode) && savedMode != DmMenuModeOff && savedMode >= DmMenuModeDim && savedMode <= DmMenuModeHidden) {
 +            if ([[md stringForKey:k_menu_env_key] isEqualToString:@(menuMode ?: "")]) _menuMode = (DmMenuMode)savedMode;   // the in-game choice, unless the launcher's value changed since
 +            else [md removeObjectForKey:k_menu_mode_key];
@@ -2968,14 +2968,14 @@ index c63b599c..0e475d70 100644
  - (void)reset { [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0] = _stick[1] = nil; for (int i = 0; i < 16; i++) _game[i] = nil; [self pushGame]; [self recompute]; }
  
  // ---- Shapes ----
-@@ -872,6 +1103,91 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
+@@ -872,6 +1103,103 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
      CGPathCloseSubpath(p); return p;
  }
  static void setPath(CAShapeLayer *l, CGPathRef p) { l.path = p; l.shadowPath = p; CGPathRelease(p); }
 +// ---- The devil theme's icons (profile touch_theme devil: Devil May Cry 5). Its Xbox layout by position, as Capcom's Switch ports keep it: X (top) melee, Y (left) gun,
 +// B (bottom) jump, A (right) the character's special (Devil Breaker / Style / Checkmate / Trick), L Devil Trigger, ZL Exceed, R lock-on; ZR and the rest keep their letter alone.
 +// Line strokes in a unit square (-1..1, y down) scaled by s around c
-+static BOOL devil_has_icon(int b) { return DM_GAME_TOUCH_THEME == 3 ? (b <= B_Y || b == B_ZR || b == B_L || b == B_PLUS || b == B_MINUS) : DM_GAME_TOUCH_THEME == 2 ? (b == B_ZL || b == B_ZR || b == B_R || b == B_L) : (b == B_A || b == B_B || b == B_X || b == B_Y || b == B_L || b == B_R || b == B_ZL); }
++static BOOL devil_has_icon(int b) { return DM_GAME_TOUCH_THEME == 3 ? (b <= B_Y || b == B_LS || b == B_RS || b == B_R || b == B_ZL || b == B_ZR || b == B_L || b == B_PLUS || b == B_MINUS) : DM_GAME_TOUCH_THEME == 2 ? (b == B_ZL || b == B_ZR || b == B_R || b == B_L) : (b == B_A || b == B_B || b == B_X || b == B_Y || b == B_L || b == B_R || b == B_ZL); }
 +static CGPathRef devilIcon(int b, CGPoint c, CGFloat s) {
 +    CGMutablePathRef p = CGPathCreateMutable();
 +    #define DV_M(px, py) CGPathMoveToPoint(p, NULL, c.x + (px) * s, c.y + (py) * s)
@@ -3048,6 +3048,18 @@ index c63b599c..0e475d70 100644
 +        PK_O(-0.22, -0.52, 0.44, 0.44); break;
 +    case B_PLUS:   // menu: three lines
 +        PK_M(-0.68, -0.48); PK_L(0.68, -0.48); PK_M(-0.68, 0); PK_L(0.68, 0); PK_M(-0.68, 0.48); PK_L(0.68, 0.48); break;
++    case B_ZL:     // shift (battle): two arrows passing each other
++        PK_M(-0.78, -0.34); PK_L(0.62, -0.34); PK_M(0.32, -0.66); PK_L(0.66, -0.34); PK_L(0.32, -0.02);
++        PK_M(0.78, 0.34); PK_L(-0.62, 0.34); PK_M(-0.32, 0.02); PK_L(-0.66, 0.34); PK_L(-0.32, 0.66); break;
++    case B_R:      // recover / assist: a cross in a shield
++        PK_M(0, -0.88); PK_Q(0.42, -0.62, 0.78, -0.62); PK_Q(0.80, 0.42, 0, 0.90); PK_Q(-0.80, 0.42, -0.78, -0.62); PK_Q(-0.42, -0.62, 0, -0.88); CGPathCloseSubpath(p);
++        PK_M(0, -0.42); PK_L(0, 0.42); PK_M(-0.40, 0); PK_L(0.40, 0); break;
++    case B_LS:     // log: a page with lines
++        PK_M(-0.62, -0.86); PK_L(0.34, -0.86); PK_L(0.62, -0.58); PK_L(0.62, 0.86); PK_L(-0.62, 0.86); CGPathCloseSubpath(p);
++        PK_M(-0.34, -0.36); PK_L(0.34, -0.36); PK_M(-0.34, 0.04); PK_L(0.34, 0.04); PK_M(-0.34, 0.44); PK_L(0.18, 0.44); break;
++    case B_RS:     // centre camera: a circular arrow around a dot
++        CGPathAddArc(p, NULL, c.x, c.y, 0.72 * s, -M_PI * 0.30, M_PI * 1.45, NO);
++        PK_M(0.30, -0.86); PK_L(0.62, -0.42); PK_L(0.10, -0.32); PK_O(-0.16, -0.16, 0.32, 0.32); break;
 +    case B_MINUS:  // navi: a compass
 +        PK_O(-0.82, -0.82, 1.64, 1.64); PK_M(0, -0.56); PK_L(0.20, 0); PK_L(0, 0.56); PK_L(-0.20, 0); CGPathCloseSubpath(p); break;
 +    }
@@ -3060,7 +3072,7 @@ index c63b599c..0e475d70 100644
  static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
      CTFontRef f = CTFontCreateUIFontForLanguage(kCTFontUIFontEmphasizedSystem, fs, NULL);
      t.font = f; t.fontSize = fs;
-@@ -896,7 +1212,7 @@ - (void)layoutSubviews {
+@@ -896,7 +1224,7 @@ - (void)layoutSubviews {
              BOOL right = b == B_ZR || b == B_R; CGPoint c = [self dropCenter:b];
              setPath(_key[b], dropPath(c, [self dropR:b], right ? -M_PI_4 : -3 * M_PI_4, 4 * u)); placeLabel(_label[b], c, 16 * u);   // tip toward the near top corner
          } else if (isClick(b)) {
@@ -3069,7 +3081,7 @@ index c63b599c..0e475d70 100644
          } else {
              CGRect rc = [self pillRect:b];
              setPath(_key[b], CGPathCreateWithRoundedRect(rc, rc.size.height / 2, rc.size.height / 2, NULL)); placeLabel(_label[b], CGPointMake(CGRectGetMidX(rc), CGRectGetMidY(rc)), 18 * u);
-@@ -905,6 +1221,14 @@ - (void)layoutSubviews {
+@@ -905,6 +1233,14 @@ - (void)layoutSubviews {
      static const struct { int b; CGFloat angle; } arms[] = {{B_UP, 0}, {B_RIGHT, M_PI_2}, {B_DOWN, M_PI}, {B_LEFT, -M_PI_2}};   // the same arm in 90° steps
      CGFloat dScale = self.dpadR / K_DPAD_R;   // matches u beside the left stick; scales arms proportionally when expanded to K_STICK_R
      for (int i = 0; i < 4; i++) setPath(_key[arms[i].b], armPath(self.dpadCenter, self.dpadR, K_ARM_W * dScale, K_ARM_IN * dScale, arms[i].angle, 6 * dScale));
@@ -3084,7 +3096,7 @@ index c63b599c..0e475d70 100644
      CGFloat mr = K_MENU_R * u; CGPoint mc = self.menuCenter;
      if (_menuDragging) {
          CGRect area = self.menuTravelArea;
-@@ -916,21 +1240,82 @@ - (void)layoutSubviews {
+@@ -916,21 +1252,77 @@ - (void)layoutSubviews {
      _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
      [_menu setImage:[UIImage systemImageNamed:@"gearshape.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 * u weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
      setPath(_ring, circlePath(self.stickHome, [self stickR:0]));
@@ -3109,16 +3121,11 @@ index c63b599c..0e475d70 100644
 +    CGPathAddArc(g, NULL, c.x, c.y, r * 0.68, M_PI * 1.16, M_PI * 1.28, NO);
 +    _gloss[b].path = g; CGPathRelease(g);
 +}
-+- (void)personaNamedKey:(int)b at:(CGPoint)c r:(CGFloat)r {   // a round glass key with its button name in the middle (ZL, R, L3, R3)
-+    [self personaKey:b slot:b at:c r:r];
-+    CATextLayer *t = _label[b]; t.string = b == B_ZL ? @"ZL" : b == B_R ? @"R" : b == B_LS ? @"L3" : @"R3";
-+    placeLabel(t, c, r * 0.62); t.frame = CGRectMake(c.x - r, t.frame.origin.y, 2 * r, t.frame.size.height);
-+}
 +- (void)personaLayout:(CGFloat)k {   // persona: the keys' shapes, icons and names, the bar's line, the stick's chevrons and mask (k: the knob radius)
 +    CGFloat u = self.u;
 +    for (int b = B_A; b <= B_Y; b++) [self personaKey:b slot:[self faceSlot:b] at:[self facePos:b] r:[self faceRFor:b]];
 +    [self personaKey:B_ZR slot:B_ZR at:[self dropCenter:B_ZR] r:[self dropR:B_ZR]];
-+    for (int i = 0; i < 2; i++) { int sh = i ? B_R : B_ZL, ck = i ? B_RS : B_LS; [self personaNamedKey:sh at:[self dropCenter:sh] r:[self dropR:sh]]; [self personaNamedKey:ck at:[self clickCenter:ck] r:[self clickR:ck]]; }
++    for (int i = 0; i < 2; i++) { int sh = i ? B_R : B_ZL, ck = i ? B_RS : B_LS; [self personaKey:sh slot:sh at:[self dropCenter:sh] r:[self dropR:sh]]; [self personaKey:ck slot:ck at:[self clickCenter:ck] r:[self clickR:ck]]; }
 +    CGFloat br = self.barR;
 +    [self personaKey:B_PLUS slot:B_PLUS at:[self barPos:0] r:br];
 +    [self personaKey:B_L slot:B_L at:[self barPos:1] r:br];
@@ -3169,7 +3176,7 @@ index c63b599c..0e475d70 100644
      [CATransaction commit];
  }
  
-@@ -1412,8 +1797,16 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+@@ -1412,8 +1804,16 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
  void dm_pad_scale_set(int pct) { [g_view setPadScale:pct]; }
  int dm_pad_opacity(void) { return g_view ? [g_view padOpacity] : 100; }
  void dm_pad_opacity_set(int pct) { [g_view setPadOpacity:pct]; }
