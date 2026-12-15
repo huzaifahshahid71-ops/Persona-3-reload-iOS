@@ -55,6 +55,12 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
+## Current state (2026-12-15)
+
+- **P3R-V8 is the finished version.** The owner played it on their iPhone and is very happy with it. They gave no setting-by-setting report, so individual options (Hidden menu button, Texture detail, the smallest Texture memory steps) are not separately confirmed, nor is an iPhone 15.
+- The local `.nup` is deleted. `build_ipa_from_nsp.py` also takes an existing `040091C0232EE000_build` folder (with `extract/v262144`) in place of the `.nup`, same flags. This was read from the script, not run yet. Without that folder a rebuild needs the `.nup` again.
+- Older sections below describe each version as it was when built.
+
 ## V8 (2026-12-14 22:49)
 
 - ZL / R / L3 / R3 show their P3R actions with icons, like the other keys: **SHIFT** (ZL, battle Shift), **RECOVER** (R, field Auto-Recover; Assist in battle), **LOG** (L3, conversation log), **CAMERA** (R3, centre camera). From the PS/Xbox guides (LT/RB/L3/R3 by position). Slightly bigger keys (`PK_SH_R` 27, `PK_CLK_R` 22).

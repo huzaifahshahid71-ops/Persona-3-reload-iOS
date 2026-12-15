@@ -9,14 +9,14 @@ of the game.
 
 | Build | What changed | Result |
 |---|---|---|
-| P3R-V1 | Fix for Unreal's 62 GiB address-space reservation (`ue_region.py` learns the Switch 2 option name `SageVirtualAddressSpaceSize`) | Plays at a smooth 60 fps on iPhone |
-| P3R-V8 | Top-corner keys show their actions (Shift, Recover, Log, Camera) with icons | Built |
+| P3R-V8 | Top-corner keys show their actions (Shift, Recover, Log, Camera) with icons | Played on iPhone (2026-12-15), works great; **current version** |
 | P3R-V7 | ZL / L3 / R3 / R restyled and mirrored in the top corners, menu button can be hidden (three-finger tap shows it), Texture memory 25 MB to 1500 MB | Built |
 | P3R-V6 | New touch controls (white glass buttons with icons and labels, choose their color in Touch controls › Color), Persona-style ALL SETTINGS page, Texture detail setting and Texture memory down to 100 MB for 6 GB phones | Built |
 | P3R-V5 | Texture memory setting (lower it on 6 GB phones such as the iPhone 15), GitHub button in the launcher | Built |
 | P3R-V4 | Launcher fixes: Render scale slider (Unreal screen percentage), one Frame Rate bar (30 / 30 + Frame Gen / 60), fullscreen zoom and stretch really fill the screen | Built |
 | P3R-V3 | Frame rate and frame generation are changeable in the launcher again (start at 30 fps + frame generation via the profile's new `launcher_default`, not the env file) | Built |
 | P3R-V2 | Persona-styled launcher and touch controls, app icon, fullscreen mode (`DM_SCREEN_FILL`), texture conversion so iPhones without BC support (A15/A16, 6 GB) can try it | Built; on-phone testing in progress |
+| P3R-V1 | Fix for Unreal's 62 GiB address-space reservation (`ue_region.py` learns the Switch 2 option name `SageVirtualAddressSpaceSize`) | Plays at a smooth 60 fps on iPhone |
 
 ### For testers on iPhones without BC textures (A15/A16)
 
