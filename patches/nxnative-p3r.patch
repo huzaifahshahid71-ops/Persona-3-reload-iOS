@@ -1,5 +1,5 @@
 diff --git a/dm/games/040091C0232EE000/game.tsv b/dm/games/040091C0232EE000/game.tsv
-index a260e16b..270af448 100644
+index c08c28a9d..7e942424f 100644
 --- a/dm/games/040091C0232EE000/game.tsv
 +++ b/dm/games/040091C0232EE000/game.tsv
 @@ -11,6 +11,8 @@ name	Persona 3 Reload
@@ -22,16 +22,16 @@ index a260e16b..270af448 100644
  shader_groups	GlobalShaderCache=global #Engine/=engine #xrd777/=game
 diff --git a/dm/games/040091C0232EE000/launcher_theme.txt b/dm/games/040091C0232EE000/launcher_theme.txt
 new file mode 100644
-index 00000000..6a74b273
+index 000000000..6a74b2734
 --- /dev/null
 +++ b/dm/games/040091C0232EE000/launcher_theme.txt
 @@ -0,0 +1 @@
 +persona
 diff --git a/dm/games/README.md b/dm/games/README.md
-index e5029f50..b866250c 100644
+index 1f2ddfe9b..71395cba6 100644
 --- a/dm/games/README.md
 +++ b/dm/games/README.md
-@@ -663,6 +663,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
+@@ -783,6 +783,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
  | `fps_target` | Frame rate cap of the rewriter's frame step, for builds that have one (`FRAME_STEP` in the profile's `patches.py`: Tears of the Kingdom 1.4.3, Breath of the Wild 1.9.0, Hyrule Warriors: Age of Calamity 1.3.0, Paper Mario: The Thousand-Year Door 1.0.1, ASTRAL CHAIN 1.0.1), or the engine's own frame limit the host writes into game memory (`hle_fpslock.c`: Monster Hunter Rise 16.0.2, which also needs `present_interval display`; any Unreal Engine 4.2x / 5 build, its `t.MaxFPS` (or `ue_fps_cvar`) and `rhi.SyncInterval` or `nvn.SyncInterval`, found by name by the rewriter, so the game asks for present interval 1 itself, and its fixed frame rate `GEngine->FixedFrameRate`, found by its reflection entry and written while the engine's `bUseFixedFrameRate` is set (DRAGON BALL: Sparking! ZERO's battles, Pikmin 4); Luigi's Mansion 3 1.4.0, its frame limiter's milliseconds per frame, with `present_interval display`; Pokémon Brilliant Diamond 1.3.0, Unity's integer `Application.targetFrameRate`, also with `present_interval display`; EA SPORTS FC 27, Frostbite's simulation rate and frame regulator, found dynamically on any build, also with `present_interval display`; Fire Emblem Fortune's Weave, a target frame rate the game steps by, found by its readers on any build, so the game asks for present interval 1 itself; Monolith's [native interval](../../docs/reference/frame-rate.md#monoliths-native-frame-interval), found from reviewed engine implementations, with required game timing corrections matched separately). `0` (the default): the game's own step. `30` / `60`: the host decides each frame's step in whole vsyncs and keeps the frame on screen that long (`hle_nvn.c` `fstep_tick`, `nvn_fstep.h`): 1 at a 60 cap, 2 when 60 does not hold or at a 30 cap (and while a prerendered movie plays), plus one vsync while the game is behind real time after a late frame. Presents follow that hold instead of the interval the game sets. `DM_FPS_TARGET` overrides it, also from `Documents/env.txt`; the log line `frame step: game time … of real time` checks the game's speed. A derived profile (`derive_profile`) whose `main` has no `FRAME_STEP` stubs, while the profile has them for other builds, gets `fps_target 0`: without the stubs the host would present every vsync and the game would run at double speed. On a main with neither a frame step nor an engine limit the host writes, the host keeps the game's own present interval whatever `fps_target` or `DM_FPS_TARGET` says (`hle_fpslock.c` `dm_fps_lock_engine`), except with `present_interval display`, where the cap is the present interval alone (30 and 60; 120 too with `fps_max 120`, [120 fps without an engine limiter the host writes](../../docs/reference/frame-rate.md#120-fps-without-an-engine-limiter-the-host-writes)): a game whose only limit is its present interval and that steps by the time that passed (Red Dead Redemption, TowerFall) |
  | `fps_max` | `60` (the default) or `120`: the highest rate `fps_target` and the player's **Frame rate** take. `120` only for a game whose speed does not depend on its present rate and was measured at 120 against 60 over the same inputs: one with an engine limit the host writes, or one in display mode whose present interval is its only limit ([120 fps without an engine limiter the host writes](../../docs/reference/frame-rate.md#120-fps-without-an-engine-limiter-the-host-writes), TowerFall); the target then follows the frames that fit, 120 or 60 ([120 fps follows the frame step](../../docs/reference/frame-rate.md#120-fps-follows-the-frame-step)). |
  | `fps_hold` | `on` (the default): with `fps_target`, three late frames in a row raise the hold above the cap's vsyncs (30 or 20 fps) when the last 30 frames also fall short of the cap on average, and steady frames that fit try the lower hold again. `off`: frames are never held longer than the cap's vsyncs; each is shown as soon as it is ready. For a game whose updates do not wait for the presents and step by the cap whatever the hold (Age of Calamity): there the hold only paces the screen. `DM_FPS_HOLD=on` / `off` overrides it, also from `Documents/env.txt` Paper Mario: The Thousand-Year Door sets it off too: its frame waits for three render worker threads, and holding frames left them idle, so a frame cost more the longer the hold (the hold stuck at 3 vsyncs, 20 fps, on a loaded Mac; 32–58 fps without holds). At a 120 fps option it keeps the hold at one tick, so a late frame is shown at the next refresh instead of stepping the rate down to 60: right for a game whose time follows the clock, such as TowerFall ([120 fps without an engine limiter the host writes](../../docs/reference/frame-rate.md#120-fps-without-an-engine-limiter-the-host-writes)) |
@@ -40,10 +40,10 @@ index e5029f50..b866250c 100644
  | `ue_texture_pool` | Unreal Engine games: megabytes of the texture streaming pool (`r.Streaming.PoolSize`) the host raises the game's own to, on the Mac (`hle_uecvar.c`; the rewriter finds the variable by its name, `dm/tools/ue_cvar.py`): past its pool the streamer drops the top mips of what is in view, and the Switch's pool is small (DRAGON QUEST VII Reimagined: 200 MB, 1000 on Windows). `0` (the default): the game's own pool. A larger value the game sets, or −1, stays. `DM_UE_TEXTURE_POOL` overrides it; on iOS only that switch turns it on (`Documents/env.txt`). An improvement over the Switch, not a fix: [Unreal's texture streaming pool](../../docs/reference/rendering.md#unreals-texture-streaming-pool) |
  | `core_preempt` | `on` / `off` (the default): additionally check higher-priority runnable threads pinned to the caller's core after every thread SVC (`hle_thread.c`). `DM_PREEMPT=0` / `1` overrides it. Wake-triggered same-core handoffs apply to every game with either setting and wait until the threads the wake made runnable block, with no wall-clock cap. Metroid Dread no longer needs this key or its movie request-ring gates; see [Same-core wake handoffs](../../docs/reference/threads.md#same-core-wake-handoffs) |
 diff --git a/dm/games/game.py b/dm/games/game.py
-index 92ec0717..0b5b65a9 100644
+index fb3a3cdaa..76ab3f2d0 100644
 --- a/dm/games/game.py
 +++ b/dm/games/game.py
-@@ -245,6 +245,8 @@ def header_one(g):
+@@ -254,6 +254,8 @@ def header_one(g):
      if sf not in ('bfttf', 'ttf'): sys.exit(f'{g.id}: shared_font must be bfttf or ttf: {sf}')
      pl = g.get('pad_layout', 'simple')   # the virtual gamepad's first layout (DmGamepad.m; afterwards whatever the player switched to in game is kept): simple = 2D, full = 3D (D-pad, right stick, L3 / R3),
      if pl not in ('simple', 'full', 'touch'): sys.exit(f'{g.id}: pad_layout must be simple, full or touch: {pl}')   # touch = Tap (no control: every touch goes to the game's touch screen)
@@ -52,16 +52,16 @@ index 92ec0717..0b5b65a9 100644
      sks = g.get('shader_key_skip', '')   # control-section bytes the shader keys hash as zeros, <offset>+<length> (hle_nvn.c keys_hash, shader_split.py key_ctl; Batman: Arkham Knight: GLSLC's compile information, 0x770+0x78)
      m = re.fullmatch(r'(0x[0-9a-fA-F]+|\d+)\+(0x[0-9a-fA-F]+|\d+)', sks) if sks else None
      if sks and (not m or not 0x30 <= int(m[1], 0) or not 0 < int(m[2], 0) or int(m[1], 0) + int(m[2], 0) > 0x880 or (int(m[1], 0) < 0x760 and int(m[1], 0) + int(m[2], 0) > 0x700)):   # not over +0x700..+0x75f, the code area and compute fields the tools read
-@@ -330,6 +332,7 @@ def header_one(g):
-          f'#define DM_GAME_PSO_MTL4 {int(p4 == "on")}',
+@@ -332,6 +334,7 @@ def header_one(g):
+          f'#define DM_GAME_PRESENT_SNAP {int(ps == "on")}',
           *([f'#define DM_GAME_SHARED_FONT_TTF {int(sf == "ttf")}'] if g.get('shared_font', '') else []),   # without the key the host decides by the SDK version (hle_sdk16.c)
           f'#define DM_GAME_PAD_LAYOUT {("simple", "full", "touch").index(pl)}',
 +         f'#define DM_GAME_TOUCH_THEME {("classic", "devil", "requiem", "persona").index(tt)}',
           f'#define DM_GAME_OPMODE {int(om == "console")}',
           f'#define DM_GAME_PERF_BOOST {int(pm == "boost")}',
-          f'#define DM_GAME_TEX_FLUSH_UPLOAD {int(tfu == "on")}',
+          f'#define DM_GAME_SHADER_KEY_SKIP_OFF {sko:#x}', f'#define DM_GAME_SHADER_KEY_SKIP_LEN {skl:#x}',
 diff --git a/dm/games/settings.py b/dm/games/settings.py
-index 68fe3197..42968746 100644
+index 047871842..542dd6b6a 100644
 --- a/dm/games/settings.py
 +++ b/dm/games/settings.py
 @@ -53,7 +53,7 @@ def rows():
@@ -73,7 +73,7 @@ index 68fe3197..42968746 100644
  
  
  UNKNOWN_LANGUAGES = 'This game\'s files do not list its languages, so some of these may not be in the game. It may then show another one.'
-@@ -90,6 +90,7 @@ def build(gid, patched, control, other_programs=()):
+@@ -100,6 +100,7 @@ def build(gid, patched, control, other_programs=()):
          return macros[name].strip('"')
  
      def shown(cond, n):
@@ -81,7 +81,7 @@ index 68fe3197..42968746 100644
          if '&' in cond: return all(shown(c, n) for c in cond.split('&'))
          if cond == 'always': return True
          if cond == 'mac-mic': return mac_mic
-@@ -166,6 +167,17 @@ def build(gid, patched, control, other_programs=()):
+@@ -176,6 +177,17 @@ def build(gid, patched, control, other_programs=()):
              s.update(on=on_off[0], off=on_off[1], default=on_off[0] if s['default'] == '1' else on_off[1])   # the default as the value the variable takes
          else: sys.exit(f'settings.tsv:{n}: unknown kind {kind}')
          out.append(s)
@@ -100,7 +100,7 @@ index 68fe3197..42968746 100644
  
  
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 9d99958b..d854d487 100644
+index 039a89d50..2b11c5afa 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -7,7 +7,7 @@
@@ -112,8 +112,12 @@ index 9d99958b..d854d487 100644
  #             mac-mic: a Mac app whose modules import a supported audio input open (polling or event-based InputStream, or legacy AudioIn);
  #             vi-hdr: main or an NRO imports nn::vi::QueryDisplayHdrStatus, as loader.c dm_game_imports reads them (the game can render HDR itself; HDR's Game's HDR is listed only with it);
  #             vi-res: main or an NRO imports nn::vi::QueryDisplayBufferMaxResolution, or nn::vi::ListDisplays / nn::oe::GetDefaultDisplayResolution on a Switch 2 SDK (spec: Ounce in sdk / subsdk*, as loader.c dm_sdk_ounce reads them);
-@@ -21,7 +21,9 @@ DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120
- DM_VARIABLE_STEP	toggle	-	0	fixups:FRAME_STEP_VARIABLE	Game	Variable frame rate	Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps.	needs=DM_FPS_TARGET=60
+@@ -17,10 +17,12 @@
+ #   label, note  the setting's name and the line under it (may be empty; only for a setting with a cost: latency, memory, heat)
+ #   meta      optional, key=value pairs separated by ; (settings.py META lists the keys; docs/frontends.md, The settings list, describes them):
+ #             level=basic  a setting a front end shows first;  needs=<VAR>=<value>  a sub-setting, drawn only while the row that sets <VAR> has that value
+-DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120 fps?DM_GAME_FPS_MAX==120	DM_GAME_FPS_TARGET	DM_GAME_FPS_TARGET!=0	Game	Frame rate		level=basic
++DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120|fixups:UE_CVAR:t.MaxFPS,60=60 fps,120=120 fps?DM_GAME_FPS_MAX==120	DM_GAME_FPS_TARGET	DM_GAME_FPS_TARGET!=0	Game	Frame rate		level=basic
  DM_FRAMEGEN	toggle	-	0	gfxapi:nvn	Game	Frame generation	Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.	needs=DM_FPS_TARGET=30
  DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
 -DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
@@ -137,10 +141,10 @@ index 9d99958b..d854d487 100644
  DM_RUMBLE_GAIN	range	0:16:0.5	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
  DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	Rumble cutoff
 diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
-index a471e04d..67e18f9a 100644
+index 38c962263..a1521a38b 100644
 --- a/dm/gfx/nvn/hle_nvn.c
 +++ b/dm/gfx/nvn/hle_nvn.c
-@@ -2820,6 +2820,7 @@ static void dump_frame(void) {
+@@ -3147,6 +3147,7 @@ static void dump_frame(void) {
      else if (g_frame % 300 == 0) LOG("[nvn] frame %llu: %u functions %llu calls", g_frame, nfn, total);
      g_frame++; cs_dump();
  counts_done:
@@ -148,8 +152,36 @@ index a471e04d..67e18f9a 100644
      // Every 300 frames read resident memory for the graphics layer's memory report (mtl_mem_stat). Memory watchdog: when resident memory exceeds the cap, log a failure and exit on its own. On by default only on the Mac host (24 GB: runaway host memory
      // drags the whole machine into a kernel panic, which happened twice with other programs on the same machine), or set for tests with DM_MEM_CAP_GB=<integer>; the player's iOS app has no cap (exiting before the system kills it is pointless and only adds another kind of crash)
      if (g_frame % 300 == 0) { task_vm_info_data_t vi; mach_msg_type_number_t cnt = TASK_VM_INFO_COUNT;
+@@ -3679,7 +3680,7 @@ static int fps_present_cap(void) {
+     if (dm_fps_state || fps_high()) return fps_step_cap();
+     if (g_present_cap < 0) {
+         const char *e=getenv("DM_FPS_TARGET");int t=e?atoi(e):DM_GAME_FPS_TARGET;
+-        g_present_cap=t==30||t==60?t:t==120?60:0;   // 120 here: not this game's (fps_high), so it runs at 60
++        g_present_cap=t==30||t==60||t==40?t:t==120?60:0;   // 120 here: not this game's (fps_high), so it runs at 60. 40 (P3R port): an engine limit the host writes (Unreal t.MaxFPS) paced at 3 ticks of a 120 Hz link (cap40)
+         if (g_present_cap && dm_fps_cut_active()) {
+             LOG("[nvn] present interval stays the game's own (runtime frame-rate patch target %d fps; %s)", g_present_cap, e ? "DM_FPS_TARGET" : "game profile fps_target");
+             g_present_cap=0;
+@@ -3816,7 +3817,9 @@ static int window_interval(const win_t *o) { present_cfg(o); if (!g_display_mode
+ // The acquire's wait for the display link: the present interval's vsyncs (60 Hz units), or with VRR / present_interval display above 60 Hz (DM_PRESENT_HZ=120 on a 120 Hz link,
+ // DM_PRESENT_LINK=2) one tick of the present rate, as many link ticks as that takes. Before, a 120 Hz link waited two ticks per frame there, and display mode never went past 60 fps
+ static int g_link_hz_was, g_link_rate_was, g_link_rem;   // protected by acq_mu
+-static int link_target_hz(void) { if (native_120()) return 120; int v = nvn_vrr_fps(); return v ? v : g_display_mode && !fps_present_cap() && g_hz > 60 ? g_hz : 0; }
++// 40 fps without a frame step (P3R port): the engine's own limit runs the game at 40 and presents follow the 120 Hz link in fractional ticks, 3 each, as a VRR rate does (link_wait)
++static int cap40(void) { return !dm_fps_state && !fps_high() && fps_present_cap() == 40; }
++static int link_target_hz(void) { if (native_120()) return 120; if (cap40()) return 40; int v = nvn_vrr_fps(); return v ? v : g_display_mode && !fps_present_cap() && g_hz > 60 ? g_hz : 0; }
+ static int link_ready(const win_t *o) {
+     if (fps_high() || fstep_t120()) { int t = (present_itv(o) * mtl_link_rate() + 119) / 120; return mtl_link_ready_ticks(t < 1 ? 1 : t); }
+     int hz = link_target_hz(), rate = mtl_link_rate();
+@@ -3854,6 +3857,7 @@ static uint64_t present_period(const win_t *o) {
+     present_cfg(o);
+     mtl_set_present_cap_fps(fps_present_cap());
+     int v = nvn_vrr_fps(), was = atomic_load(&g_game_itv);
++    if (!v && g_hz > 0 && cap40()) return 1000000000ull / 40;   // 25 ms: 3 ticks of the 120 Hz link (link_target_hz)
+     if (v && g_hz > 0) {
+         if (was != 1) { atomic_store(&g_game_itv, 1); atomic_store(&g_itv2_since, 0); }   // VRR: the interval the game left set does not count (no 30 Hz link)
+         return 1000000000ull / (uint64_t)v;
 diff --git a/dm/gfx/nvn/nvn_mtl.h b/dm/gfx/nvn/nvn_mtl.h
-index 2ed57890..969f9879 100644
+index d578f2d01..49f1ba0bb 100644
 --- a/dm/gfx/nvn/nvn_mtl.h
 +++ b/dm/gfx/nvn/nvn_mtl.h
 @@ -13,6 +13,9 @@ void mtl_set_origin_lower_left(int on);   // NVN window origin: 1 = lower left (
@@ -163,7 +195,7 @@ index 2ed57890..969f9879 100644
  void mtl_pool_add(const void *mem, uint64_t size);
  void mtl_pool_add_flags(const void *mem, uint64_t size, uint32_t flags);
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 41874b4d..2c4e1837 100644
+index 619fd83d6..52a5695c2 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -1,5 +1,6 @@
@@ -195,15 +227,15 @@ index 41874b4d..2c4e1837 100644
  #include "nvn_builtin.h"
  #include "host_msl.h"
  #include "nvn_dirty.h"
-@@ -1347,6 +1354,7 @@ static int present_queue_mode(void) {
+@@ -1412,6 +1419,7 @@ static int present_queue_mode(void) {
      }
      return g_present_queue_mode;
  }
 +static void probe_to_log(const char *l, void *ctx) { (void)ctx; MLOG("probe: %s", l); }   // no-bc: DM_PROBE_SPARSE
- static void pool_fallback_init(void);
- static void mtl_init_once(void) {
-     const char *vbc = getenv("DM_NVN_VBUF_CACHE"); g_vbuf_cache = !(vbc && !strcmp(vbc, "0"));
-@@ -1358,6 +1366,7 @@ static void mtl_init_once(void) {
+ static int present_queue_ensure(void) {   // mtl_init_once (for 1/ab) or presenting thread (lazy for auto)
+     if (g_pq4) return 1;
+     if (!g_q4 || g_classic) return 0;
+@@ -1439,6 +1447,7 @@ static void mtl_init_once(void) {
      g_dev = MTLCreateSystemDefaultDevice();
      if (!g_dev) MDIE("no Metal device");
      if (!g_dev.hasUnifiedMemory) MDIE("needs a unified-memory device (zero-copy memory pools)");
@@ -211,7 +243,7 @@ index 41874b4d..2c4e1837 100644
      mem_pressure_start();
      g_q = [g_dev newCommandQueue];
      g_present_readbacks = dispatch_group_create();
-@@ -1398,9 +1407,6 @@ static void mtl_init_once(void) {
+@@ -1472,9 +1481,6 @@ static void mtl_init_once(void) {
          MLOG("[RED] Metal device %s has no Metal 4 (%s%s%s): the classic part only, nothing is presented (enough for a run-time shader capture)", g_dev.name.UTF8String, no4, *why ? ": " : "", why);
          return;
      }
@@ -221,7 +253,7 @@ index 41874b4d..2c4e1837 100644
      { void crash_set_wait_dump(void (*fn)(void)); void mtl_wait_state_dump(void); crash_set_wait_dump(mtl_wait_state_dump); }
      g_alloc_n = 3;
      for (int i = 0; i < 3; i++) {
-@@ -2966,6 +2972,7 @@ void mtl_prepare(void) {
+@@ -3338,6 +3344,7 @@ void mtl_prepare(void) {
          guest_clock_freeze_for(3, 0);
      }
  }
@@ -229,15 +261,15 @@ index 41874b4d..2c4e1837 100644
  static void sub_cut_begin(void); static void ts_sub_begin(void), ts_boundary(void); static int ts_on(void);
  static void tu_tick(void);
  static void gmem_commit_patch(void);   // the raw pool table words of the arguments encoded so far follow the pools (gmem_slot_note)
-@@ -2986,6 +2993,7 @@ void mtl_prepare(void) {
- static unsigned g_evict_why[5];   // the last trim's packages (pkg_evict_idle): considered, used within PKG_IDLE_DS, of a kind not freed (sparse, placed, a view), GPU-written, held (pin, sharing table, takeover)
+@@ -3361,6 +3368,7 @@ void mtl_prepare(void) {
+ static unsigned g_evict_why[5];   // the last trim's packages (pkg_evict_idle): considered, used within PKG_IDLE_DS, of a kind not freed (placement-sparse, heap-backed), GPU-written, held (pin, sharing table, takeover)
  static int g_fb_tiled_bar;   // the last fragment-ordering barrier in this pass's target sequence had ORDER_FRAGMENTS_TILED without ORDER_FRAGMENTS or ORDER_PRIMITIVES (fb_tile_plan 'tiled' calls)
  void mtl_sub_begin(void) {
 +    mem_trim_if_requested();
-     mtl_init(); g_sub_serial++; g_seg = 0; g_seg_work = 0; g_vis_need = 1; g_fb_tiled_bar = 0;   // until its first samples-passed reset or report (vis_need_scan)
+     mtl_init(); g_sub_serial++; atomic_store_explicit(&g_sub_serial_pub, g_sub_serial, memory_order_relaxed); g_seg = 0; g_seg_work = 0; g_vis_need = 1; g_fb_tiled_bar = 0;   // until its first samples-passed reset or report (vis_need_scan)
      treg_sparse_notes();   // the mappings made before this submission
      big_retired_chunks_flush();   // buffer-backed textures over chunks retired by lengthening or fallback promotion
-@@ -5625,7 +5633,7 @@ static BOOL obj_is_tex(id object) {
+@@ -6022,7 +6030,7 @@ static BOOL obj_is_tex(id object) {
      return is_texture;
  }
  
@@ -246,7 +278,7 @@ index 41874b4d..2c4e1837 100644
  #define RED_ONCE(k, ...) do { _Static_assert((k) < sizeof g_red_once / sizeof *g_red_once, "a RED_ONCE key past g_red_once: raise its size"); if (!g_red_once[k]++) MLOG("[RED] " __VA_ARGS__); } while (0)
  // NVN vertex streams 0–15 → Metal vertex buffer slots: 0–13 go to 16–29 (30 is the constant fallback buffer), 14 and 15 to 14 and 15. Metal has only the 31 slots 0–30; translated shaders use only buffer(0) (the argument buffer),
  // and the host's own vertex functions read no vertex buffers. 13 Sentinels uses stream 15, and the old 16 + stream went out of range (Metal assertion: buffer index (31) must be < 31)
-@@ -5642,6 +5650,7 @@ static BOOL obj_is_tex(id object) {
+@@ -6039,6 +6047,7 @@ static BOOL obj_is_tex(id object) {
      {MTLPixelFormatBC2_RGBA, MTLPixelFormatBC2_RGBA_sRGB},
      {MTLPixelFormatBC3_RGBA, MTLPixelFormatBC3_RGBA_sRGB},
      {MTLPixelFormatBC7_RGBAUnorm, MTLPixelFormatBC7_RGBAUnorm_sRGB},
@@ -254,25 +286,25 @@ index 41874b4d..2c4e1837 100644
  };
  // The linear format of an sRGB one (the other half of its g_pfv_srgb pair), or MTLPixelFormatInvalid for a format that is not sRGB
  static MTLPixelFormat pf_srgb_linear(MTLPixelFormat pf) {
-@@ -5739,7 +5748,7 @@ int mtl_tex_init_gl(tex_t *t, uint32_t name) {
+@@ -6138,7 +6147,7 @@ int mtl_tex_init_gl(tex_t *t, uint32_t name) {
  typedef struct vc_set vc_set;
  static void vc_set_free(void *p);
  @class NvWtAlias;
--@interface NvPkg : NSObject { @public id<MTLTexture> tex, spare, view; vc_set *tex_views, *sample_views; uint64_t stamp, seen, hash, spare_fence, spare_t, vgen, vseen, sub, own, lost_gen, size, movie_gen; uintptr_t mem; const void *pool; uint32_t used_tu; const void *span; int sparse, vbase, part; uint8_t *edge[2]; uint32_t edge_n[2], stored; id ps; id<MTLBuffer> eb; uint64_t *ph, up_frame, up_sub; uint32_t nph, missed; _Atomic int wt_ok; _Atomic uint64_t wt_gen, wt_own_gen, wt_stamp; uint64_t wt_flushed, wt_own_flushed; tex_t *wt_t; NvWtAlias *wt_alias; } @end   // hash: full hash of the uploaded content under DM_NVN_DIRTYCHECK; span: its tracked range (nvn_dirty_span, NULL = untracked);
-+@interface NvPkg : NSObject { @public id<MTLTexture> tex, spare, view; vc_set *tex_views, *sample_views; uint64_t stamp, seen, hash, spare_fence, spare_t, vgen, vseen, sub, own, lost_gen, size, movie_gen; uintptr_t mem; const void *pool; uint32_t used_tu; const void *span; int sparse, vbase, part; uint8_t refused /* no-bc: a placeholder (nvn_nobc_sparse.inc) */; uint8_t *edge[2]; uint32_t edge_n[2], stored; id ps; id<MTLBuffer> eb; uint64_t *ph, up_frame, up_sub; uint32_t nph, missed; _Atomic int wt_ok; _Atomic uint64_t wt_gen, wt_own_gen, wt_stamp; uint64_t wt_flushed, wt_own_flushed; tex_t *wt_t; NvWtAlias *wt_alias; } @end   // hash: full hash of the uploaded content under DM_NVN_DIRTYCHECK; span: its tracked range (nvn_dirty_span, NULL = untracked);
+-@interface NvPkg : NSObject { @public id<MTLTexture> tex, spare, view; vc_set *tex_views, *sample_views; uint64_t stamp, seen, hash, spare_fence, spare_t, vgen, vseen, wseen, sub, own, lost_gen, size, movie_gen; uintptr_t mem; const void *pool; uint32_t used_tu; const void *span; int sparse, vbase, part; uint8_t sp_untracked; uint8_t *edge[2]; uint32_t edge_n[2], stored; id ps; id<MTLBuffer> eb; uint64_t *ph, up_frame, up_sub; uint32_t nph, missed; _Atomic int wt_ok; _Atomic uint64_t wt_gen, wt_own_gen, wt_stamp; uint64_t wt_flushed, wt_own_flushed; tex_t *wt_t; NvWtAlias *wt_alias; } @end   // hash: full hash of the uploaded content under DM_NVN_DIRTYCHECK; span: its tracked range (nvn_dirty_span, NULL = untracked);
++@interface NvPkg : NSObject { @public id<MTLTexture> tex, spare, view; vc_set *tex_views, *sample_views; uint64_t stamp, seen, hash, spare_fence, spare_t, vgen, vseen, wseen, sub, own, lost_gen, size, movie_gen; uintptr_t mem; const void *pool; uint32_t used_tu; const void *span; int sparse, vbase, part; uint8_t sp_untracked; uint8_t refused /* no-bc: a placeholder (nvn_nobc_sparse.inc) */; uint8_t *edge[2]; uint32_t edge_n[2], stored; id ps; id<MTLBuffer> eb; uint64_t *ph, up_frame, up_sub; uint32_t nph, missed; _Atomic int wt_ok; _Atomic uint64_t wt_gen, wt_own_gen, wt_stamp; uint64_t wt_flushed, wt_own_flushed; tex_t *wt_t; NvWtAlias *wt_alias; } @end   // hash: full hash of the uploaded content under DM_NVN_DIRTYCHECK; span: its tracked range (nvn_dirty_span, NULL = untracked);
  // sparse: in a sparse virtual pool, read through its page table (hle_nvn.c nvn_sparse_*), vgen the page table's generation at the upload and vseen at the last look; view: what it is bound as (sparse_view)
  // ps: its placement sparse texture (NvSparse, sparse_make), which tex is: mapped and uploaded tile by tile (sparse_sync)
  // edge: the uploaded bytes of the storage's first and last host pages where other data shares them (pkg_edges_take); in eb from the first GPU store into its storage on (pkg_edges_gpu),
-@@ -5763,6 +5772,8 @@ static void pkg_edge_heap_sub(size_t n) {
+@@ -6162,6 +6171,8 @@ static void pkg_edge_heap_sub(size_t n) {
  @implementation NvPkg
- - (void)dealloc { vc_set_free(tex_views); vc_set_free(sample_views); defer_obj_release(tex); defer_obj_release(spare); if (eb) defer_obj_release(eb); else { for (int i = 0; i < 2; i++) if (edge[i]) { pkg_edge_heap_sub(edge_n[i]); free(edge[i]); } } free(ph); free(wt_t); }
+ - (void)dealloc { vc_set_free(tex_views); vc_set_free(sample_views); defer_obj_release(tex); if (view) defer_obj_unref(view); defer_obj_release(spare); if (eb) defer_obj_release(eb); else { for (int i = 0; i < 2; i++) if (edge[i]) { pkg_edge_heap_sub(edge_n[i]); free(edge[i]); } } free(ph); free(wt_t); }
  @end
 +static NSHashTable *g_ghost_dropped;   // the ghost entries a trim dropped (weak), to count how many are still alive after it
 +static unsigned g_ghost_bufbacked;   // dropped ghost entries that were textures over a pool buffer (no memory of their own), for the trim's log line
  // Uploaded backing changes on the replay thread. Drop the old views before publishing a replacement.
  static void pkg_replace_texture(NvPkg *pk, id<MTLTexture> texture) {
      if (pk->tex == texture) return;
-@@ -6055,6 +6066,68 @@ static MTLTextureUsage img_usage(const tex_t *t, MTLPixelFormat pf) {
+@@ -6522,6 +6533,68 @@ static MTLTextureUsage img_usage(const tex_t *t, MTLPixelFormat pf) {
  // Metal leaves MTLTextureUsageShaderAtomic out of a texture's usage property (0x3 for a texture made with 0x23), so it cannot be read back: every shader-writable R32Uint / R32Sint
  // texture the host makes has it (img_usage, tex_upgrade, dummy_img_atomic), and that is what this tests
  static int tex_atomic_capable(id<MTLTexture> base) { return pf_atomic(base.pixelFormat) && (base.usage & MTLTextureUsageShaderWrite); }   // RG32Uint too on Apple GPU family 9 (pf_atomic)
@@ -341,7 +373,7 @@ index 41874b4d..2c4e1837 100644
  // Metal runs texture atomics only on R32Uint / R32Sint storage, while NVN takes them on any 32-bit format through an R32 image: Ocarina of Time's NDSR upscaler ORs into an RGBA8 target (d17eefaff4f0bc23).
  // Such a texture moves to R32 storage, the same bytes, with its own format as a view for rendering and sampling (tex_upgrade). Not packaged textures: those are the guest's bytes, uploaded
  static int tex_atomic_alias(id<MTLTexture> base) {
-@@ -6101,6 +6174,7 @@ static int tex_2d_size_exceeds_limit(const tex_t *t) {
+@@ -6568,6 +6641,7 @@ static int tex_2d_size_exceeds_limit(const tex_t *t) {
  static MTLTextureDescriptor *tex_desc(const tex_t *t, int packaged) {
      uint32_t pf = 0; uint8_t swz[4];
      if (!nvn_fmt_to_mtl(t->d.format, &pf, swz) || !pf) { RED_ONCE(0, "texture format %#x has no Metal equivalent (first case)", t->d.format); return nil; }
@@ -349,7 +381,7 @@ index 41874b4d..2c4e1837 100644
      // Catch dimensions that would cause Metal's descriptor validation to abort.
      if (tex_2d_size_exceeds_limit(t) || t->d.depth > 2048) { RED_ONCE(71, "texture size exceeds Metal limits: %u×%u×%u levels %u format %#x target %d (first case ser=%llu)", t->d.width, t->d.height, t->d.depth, t->d.levels, t->d.format, t->d.target, (unsigned long long)t->serial); return nil; }
      MTLTextureDescriptor *d = [MTLTextureDescriptor new];
-@@ -6148,7 +6222,9 @@ static int tex_2d_size_exceeds_limit(const tex_t *t) {
+@@ -6615,7 +6689,9 @@ static int tex_2d_size_exceeds_limit(const tex_t *t) {
      }
      d.storageMode = MTLStorageModePrivate;   // Render targets and assets both go in GPU private storage (lossless compression available)
      d.usage = MTLTextureUsageShaderRead | (fmt_compressed(t->d.format) || packaged ? 0 : MTLTextureUsageRenderTarget)
@@ -360,25 +392,25 @@ index 41874b4d..2c4e1837 100644
      // A depth-stencil texture has the format-view usage from the start: its stencil is read through an X32_Stencil8 view (stencil-mode views and textures, the depth-stencil copy), which Metal's
      // contract allows only with that usage. Apple GPUs read the view correctly without it, but the API validation layer aborts the process at the first such view (PR #106, found on Luigi's
      // Mansion 3), and upgrading later would recreate a depth buffer in use. Unlike colour formats it costs nothing measured: on an M4 Pro a 2560x1440 one has the same allocated size and the same
-@@ -6171,7 +6247,7 @@ static inline void tex_lsize(const tex_t *t, unsigned l, uint32_t *w, uint32_t *
+@@ -6638,7 +6714,7 @@ static inline void tex_lsize(const tex_t *t, unsigned l, uint32_t *w, uint32_t *
  // In-place upgrade: when the original texture was not created with PixelFormatView (off by default, to keep Apple GPU lossless compression) but a different-format view is needed, create a new one with the original spec + PixelFormatView, copy over every slice × level, and replace the registration.
  // Count: across the 4 screens character select / camp / wilderness / combat, 17473 textures needed a different-format view 0 times, so this is a fallback and does not rely on predicting which textures need it
  // The same upgrade adds render-target usage for a whole-level clear (clear_tex) of a texture made without it: Monster Hunter Rise clears a 32x80 packaged one
 -static void tex_zero_fill(id<MTLTexture> mt);
 +static void tex_zero_fill(id<MTLTexture> mt, int bc_astc_tex);
+ static void tex_zero_fill_rt(const tex_t *t, id<MTLTexture> mt);
+ static id<MTLTexture> zp_take(id<MTLTexture> a);
  static id<MTLTexture> tex_upgrade(const tex_t *t, id<MTLTexture> asked, MTLTextureUsage add, MTLPixelFormat view_pf) {
-     if (__builtin_expect(g_nrtmd != 0, 0) && rtmd_overlaps_tex(t)) rt_mirror_drain();
-     id holder = tex_get(t->serial);
-@@ -6201,7 +6277,7 @@ static inline void tex_lsize(const tex_t *t, unsigned l, uint32_t *w, uint32_t *
-     if (!reinterpret) { if (base_meta) objc_setAssociatedObject(upgraded, &g_tex_meta_key, base_meta, OBJC_ASSOCIATION_RETAIN_NONATOMIC); res_add(upgraded); }
-     id<MTLTexture> upgraded_view = nil;
-     int copy_src = !backing && fam_is_valid(base);
--    if (!backing && !copy_src) tex_zero_fill(upgraded);
-+    if (!backing && !copy_src) tex_zero_fill(upgraded, nvn_fmt_bc((uint32_t)t->d.format));   // no BC: an ASTC-stored BC texture zeroes to transparent black (tex_zero_fill)
+@@ -6673,7 +6749,7 @@ static inline void tex_lsize(const tex_t *t, unsigned l, uint32_t *w, uint32_t *
+     int copy_src = !backing && !was_zp && fam_is_valid(base);
+     if (!backing && !copy_src) {
+         if (was_zp) tex_zero_fill_rt(t, upgraded);
+-        else tex_zero_fill(upgraded);
++        else tex_zero_fill(upgraded, nvn_fmt_bc((uint32_t)t->d.format));   // no BC: an ASTC-stored BC texture zeroes to transparent black (tex_zero_fill)
+     }
      id<MTL4ComputeCommandEncoder> b = copy_src ? blit() : nil;   // shared backing already contains the pixels; copying it onto itself would overlap; an invalid compressed family member is zeroed instead
      NSUInteger slices = base.textureType == MTLTextureType3D ? 1 : base.arrayLength * (base.textureType == MTLTextureTypeCube || base.textureType == MTLTextureTypeCubeArray ? 6 : 1);
-     for (NSUInteger l = 0; copy_src && l < base.mipmapLevelCount; l++) {
-@@ -6387,11 +6463,63 @@ static void up_idle_release(void) {
+@@ -6861,11 +6937,63 @@ static void up_idle_release(void) {
      __unsafe_unretained id<MTLTexture> dst;   // Strongly referenced by g_up_texs until the flush is encoded
      NSUInteger slice, level;
      MTLOrigin at;   // where in the level (a sparse texture's tile, sparse_sync); 0 otherwise
@@ -443,7 +475,7 @@ index 41874b4d..2c4e1837 100644
  static id<MTLBuffer> g_up_block;
  static size_t g_up_block_off, g_up_block_size;
  static NSMutableArray *g_up_keep;
-@@ -6417,11 +6545,34 @@ static void up_flush(void) {
+@@ -6891,11 +7019,34 @@ static void up_flush(void) {
      if (g_up_ce) {
          m4_end(g_up_ce); g_up_ce = nil;
      }
@@ -480,7 +512,7 @@ index 41874b4d..2c4e1837 100644
          if (x->bar) [b barrierAfterEncoderStages:MTLStageBlit beforeEncoderStages:MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];
          if (x->t2b) { enc_b_copy_texture_buffer(b, x->tsrc, x->slice, x->level, x->at, x->size, x->src, x->off, x->row, x->image); continue; }
          if (!x->tsrc) { enc_b_copy_buffer_texture(b, x->src, x->off, x->row, x->image, x->size, x->dst, x->slice, x->level, x->at); continue; }
-@@ -6485,7 +6636,7 @@ static void up_flush(void) {
+@@ -6959,7 +7110,7 @@ static void up_flush(void) {
      }
      g_up_cb = nil;
      up_diag();
@@ -489,7 +521,7 @@ index 41874b4d..2c4e1837 100644
      [g_up_texs removeAllObjects];
  }
  
-@@ -6642,7 +6793,7 @@ static void up_blit_add_at(id<MTLBuffer> src, size_t off, size_t row, size_t ima
+@@ -7134,7 +7285,7 @@ static void up_blit_add_at(id<MTLBuffer> src, size_t off, size_t row, size_t ima
          g_up_blitcap = g_up_blitcap ? g_up_blitcap * 2 : 256;
          g_up_blits = realloc_or_die(g_up_blits, g_up_blitcap * sizeof *g_up_blits, "the upload blits");
      }
@@ -498,7 +530,7 @@ index 41874b4d..2c4e1837 100644
  }
  // A region of a texture into a buffer in the upload batch, behind a barrier (it may read what the batch's earlier copies wrote); the buffer→texture copy that reads it next goes
  // behind one too (up_blit_add_at, then .bar). Compressed alias pairs fill a side from the other with these (bcp_up_blocks)
-@@ -6660,6 +6811,9 @@ static void up_copy_add(id<MTLTexture> src, MTLSize size, id<MTLTexture> dst, NS
+@@ -7152,6 +7303,9 @@ static void up_copy_add(id<MTLTexture> src, MTLSize size, id<MTLTexture> dst, NS
  }
  static void up_blit_add(id<MTLBuffer> src, size_t off, size_t row, size_t image, MTLSize size,
                          id<MTLTexture> dst, NSUInteger slice, NSUInteger level) { up_blit_add_at(src, off, row, image, size, dst, slice, level, MTLOriginMake(0, 0, 0)); }
@@ -507,8 +539,8 @@ index 41874b4d..2c4e1837 100644
 +}
  
  static id<MTLTexture> pkg_upload_(const tex_t *t, uint64_t *stamp, id<MTLTexture> reuse, MTLTextureUsage keep, id<MTLTexture> prev, const void *span, uint64_t since, unsigned *taken);
- static int g_direct_upload_on = -1; static uint64_t g_direct_uploads, g_direct_dispatches;
-@@ -6950,6 +7104,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+ static uint64_t g_direct_uploads, g_direct_dispatches;
+@@ -7442,6 +7596,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
                          && (reuse.usage & d.usage) == d.usage
                          ? reuse : [g_dev newTextureWithDescriptor:d];
      if (!mt) { RED_ONCE(2, "failed to create MTLTexture %ux%u format %#x target %d", t->d.width, t->d.height, t->d.format, t->d.target); return nil; }
@@ -516,7 +548,7 @@ index 41874b4d..2c4e1837 100644
      if (mt.allocatedSize >= (256u << 20)) { static int nb; if (nb++ < 20)   // the textures that take most of the GPU's memory (a GPU out-of-memory error says nothing of which)
          MLOG("large texture ser=%llu %ux%ux%u format %#x target %d levels %u: %llu MB%s", (unsigned long long)t->serial, t->d.width, t->d.height, t->d.depth, t->d.format, t->d.target, t->d.levels,
               (unsigned long long)(mt.allocatedSize >> 20), t->pool && nvn_sparse_pool(t->pool) ? ", in a sparse virtual pool" : t->pool && (t->pool->flags & NVN_MEMORY_POOL_FLAGS_VIRTUAL) ? ", in a virtual pool" : ""); }
-@@ -6963,6 +7118,9 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7456,6 +7611,9 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
      int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
      size_t mbpb = rgb3 ? (size_t)rgb3 * 4u : (size_t)bpb;
      unsigned layers = (t->d.target == 4 || t->d.target == 9) ? t->d.depth : t->d.target == 8 ? 6 : t->d.target == 3 ? t->d.height : 1;   // a cube array's depth counts layer-faces (tex_desc)
@@ -526,7 +558,7 @@ index 41874b4d..2c4e1837 100644
      // Taken after the stamp and the protect: a write that lands from here on faults and is found at the next look
      uint8_t *need = NULL; unsigned nimg = (unsigned)d.mipmapLevelCount * layers, nup = 0;
      if (prev && prev != mt && stamp && !sparse && !linear && bpb && d.sampleCount <= 1 && prev.pixelFormat == mt.pixelFormat && prev.textureType == mt.textureType && prev.sampleCount == mt.sampleCount
-@@ -6974,25 +7132,31 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7467,25 +7625,31 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
      for (unsigned l = 0; l < d.mipmapLevelCount; l++) {
          uint32_t w, h, z; tex_lsize(t, l, &w, &h, &z);
          unsigned n = layers; if (need) { n = 0; for (unsigned y = 0; y < layers; y++) n += need[l * layers + y]; }
@@ -563,7 +595,7 @@ index 41874b4d..2c4e1837 100644
      if (use_gpu) {
          // The GPU reads the memory pool at execution time, which is closer to a real Switch than a snapshot at CPU upload time; the dirty-page stamp is still taken before encoding, and later writes still trigger a re-upload.
          up_begin();
-@@ -7012,8 +7176,9 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7505,8 +7669,9 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
                  [g_up_ce barrierAfterEncoderStages:MTLStageDispatch beforeEncoderStages:MTLStageDispatch visibilityOptions:MTL4VisibilityOptionDevice];
              }
          }
@@ -575,7 +607,7 @@ index 41874b4d..2c4e1837 100644
          if (spt) {   // up_alloc may have flushed the batch that holds the buffers the page table names: rebuild in this batch, then copy into the shared upload block (already resident, avoiding per-upload MTLBuffer + residency commit)
              if (g_up_seq != src_batch && !sp_pages_gpu(t->pool, (uint64_t)(uintptr_t)t->mem, t->L.size, spt, 0)) {
                  free(spt); spt = NULL; mb = NULL;
-@@ -7032,7 +7197,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7525,7 +7690,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
              upsrc = up_big_src((uint64_t)t->mem, t->L.size, &mo, 0);
              mb = (__bridge void *)upsrc;   // if the new buffer was refused, fall back to the CPU instead of using the old batch's address
          }
@@ -584,7 +616,7 @@ index 41874b4d..2c4e1837 100644
          for (unsigned l = 0; enc_ok && l < d.mipmapLevelCount; l++) {
              uint32_t w, h, z; tex_lsize(t, l, &w, &h, &z);
              size_t pitch = (size_t)((w + bw - 1) / bw) * bpb, rows = (h + bh - 1) / bh;
-@@ -7040,6 +7205,24 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7533,6 +7698,24 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
                  if (need && !need[l * layers + y]) { up_copy_add(prev, MTLSizeMake(w, h, z), mt, y, l); continue; }
                  size_t poff; id<MTLBuffer> params = up_param_alloc(&poff);   // Metal 4 has no setBytes: the parameter block of each deswizzle is cut from a shared block (no new GPU buffer each time)
                  if (nvn_deswz_gpu_encode_m4(g_up_ce, g_up_ct, params, poff, (__bridge id<MTLBuffer>)mb, src_buf_off, mo, sparse, &t->d, l, y, stg, stg_off + off, pitch)) { enc_ok = 0; break; }
@@ -609,7 +641,7 @@ index 41874b4d..2c4e1837 100644
                  up_blit_add(stg, stg_off + off, pitch, pitch * rows, MTLSizeMake(w, h, z), mt, y, l);
                  off += pitch * rows * z;
              }
-@@ -7050,7 +7233,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7543,7 +7726,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
              free(need);
              return mt;
          }
@@ -618,7 +650,7 @@ index 41874b4d..2c4e1837 100644
          if (!g_cb) up_flush();
          if (mb) RED_ONCE(41, "GPU deswizzle does not support format %#x target %d; falling back to the CPU", t->d.format, t->d.target);
          else RED_ONCE(40, "could not retain a texture source in the new upload batch; falling back to the CPU");
-@@ -7080,6 +7263,24 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7573,6 +7756,24 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
          size_t pitch = (size_t)((w + bw - 1) / bw) * bpb, mpitch = (size_t)((w + bw - 1) / bw) * mbpb, rows = (h + bh - 1) / bh;
          for (unsigned y = 0; y < layers; y++) {
              if (need && !need[l * layers + y]) { up_copy_add(prev, MTLSizeMake(w, h, z), mt, y, l); continue; }
@@ -643,7 +675,7 @@ index 41874b4d..2c4e1837 100644
              if (linear) {   // one 2D level (linear_fit): rows of the storage's stride, the same pitch GetStorageSize counts
                  size_t srow = tex_linear_row(t);
                  if (l || y || z != 1 || !srow || rows > t->L.size / srow) { RED_ONCE(153, "linear texture upload: %ux%u format %#x target %d levels %u is not one 2D level of rows (stride %zu)", t->d.width, t->d.height, t->d.format, t->d.target, t->d.levels, srow); break; }
-@@ -7109,7 +7310,24 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7602,7 +7803,24 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
  // (pkg_upload_), which costs no mapping operations and keeps sparse_view's level clamp (Monster Hunter Rise's streamed clothes). GPU-written 2D / 2D-array sparse textures go this way at
  // any size so GPU writes into a small staging texture (e.g., 512x512 SPARSE | COMPRESSIBLE) share physical heap tiles with any larger sparse texture that later maps the same pages.
  #define SP_TILE 0x10000u
@@ -669,7 +701,7 @@ index 41874b4d..2c4e1837 100644
  #define SP_MIN (64ull << 20)
  int nvn_sparse_tile_state(const void *pool, uint64_t a, uint64_t n, uint64_t gen, uint64_t stamp);   // hle_nvn.c
  const uint8_t *nvn_sparse_tile_phys(const void *pool, uint64_t a);
-@@ -7131,13 +7349,14 @@ static int sp_slot(uint32_t *out) {   // caller holds g_sp_mu
+@@ -7624,13 +7842,14 @@ static int sp_slot(uint32_t *out) {   // caller holds g_sp_mu
      if (!g_sp_nfree) {
          MTLHeapDescriptor *hd = [MTLHeapDescriptor new];
          hd.type = MTLHeapTypePlacement; hd.storageMode = MTLStorageModePrivate; hd.size = (NSUInteger)SP_HEAP_TILES * SP_TILE; hd.maxCompatiblePlacementSparsePageSize = MTLSparsePageSize64;
@@ -687,7 +719,7 @@ index 41874b4d..2c4e1837 100644
      }
      *out = g_sp_free[--g_sp_nfree]; if (++g_sp_live > g_sp_peak) g_sp_peak = g_sp_live;
      *sp_tl_of(*out) = (sp_tl){.rc = 1};
-@@ -7167,8 +7386,9 @@ static int sp16_slot(uint32_t *out) {   // caller holds g_sp_mu
+@@ -7660,8 +7879,9 @@ static int sp16_slot(uint32_t *out) {   // caller holds g_sp_mu
      if (!g_sp16_nfree) {
          MTLHeapDescriptor *hd = [MTLHeapDescriptor new];
          hd.type = MTLHeapTypePlacement; hd.storageMode = MTLStorageModePrivate; hd.size = (NSUInteger)SP16_HEAP_UNITS * SP16_UNIT * SP16_PAGE; hd.maxCompatiblePlacementSparsePageSize = MTLSparsePageSize16;
@@ -698,7 +730,7 @@ index 41874b4d..2c4e1837 100644
          if (!g_sp16_heaps) g_sp16_heaps = [NSMutableArray array];
          uint32_t base = (uint32_t)g_sp16_heaps.count * SP16_HEAP_UNITS; [g_sp16_heaps addObject:h]; res_add(h);
          if (g_sp16_freecap < g_sp16_nfree + SP16_HEAP_UNITS) { g_sp16_freecap = g_sp16_nfree + SP16_HEAP_UNITS; g_sp16_free = realloc_or_die(g_sp16_free, g_sp16_freecap * sizeof *g_sp16_free, "the 3D sparse tile list"); }
-@@ -7245,6 +7465,7 @@ @interface NvSparse : NSObject { @public
+@@ -7738,6 +7958,7 @@ @interface NvSparse : NSObject { @public
      __weak id<MTLTexture> tex; uint32_t tw, th, td, ntiled, levels, layers, per_layer, tail_at;   // tiles of each layer: those of the tiled levels from loff_t[l], then its tail (at tail_at)
      uint32_t tiles_x[16], tiles_y[16], tiles_z[16], loff_t[16]; uint64_t loff[16], tail_off, layer_size;
      uint32_t *slot;                    // 2D per tile: heap slot + 1, 0 = not mapped
@@ -706,7 +738,7 @@ index 41874b4d..2c4e1837 100644
      uint32_t mtw, mth, rx, ry, mtiles_x[16], mtiles_y[16], mloff[16], ncols, col_units;   // 3D: Metal 16 KB tile geometry and slab-column mapping
      uint8_t *mapped3d;                 // 3D per NVN tile: 1 = mapped
      uint32_t *col_slot;                // 3D per Metal slab-column (ncols * col_units): 16 KB heap unit + 1, 0 = unmapped
-@@ -7267,12 +7488,14 @@ - (void)dealloc {
+@@ -7760,12 +7981,14 @@ - (void)dealloc {
  @end
  
  static id<MTLBuffer> zero_buf(size_t need);
@@ -721,7 +753,7 @@ index 41874b4d..2c4e1837 100644
      uint32_t tw, th, td; int n = nvn_tex_sparse_tiles(&t->d, &tw, &th, &td);
      if (n <= 0 || n > 15 || t->d.levels > 16 || (is3d ? (td != 16 && td != 32) : td != 1)) return nil;
      MTLTextureDescriptor *d = tex_desc(t, !gpu); if (!d) return nil;
-@@ -7324,6 +7547,7 @@ - (void)dealloc {
+@@ -7820,6 +8043,7 @@ - (void)dealloc {
          }
      }
      s->tex = mt; *made = mt; tex_meta_set(mt, t, TEX_META_SPARSE_PLACED, gpu); res_add(mt);
@@ -729,7 +761,7 @@ index 41874b4d..2c4e1837 100644
      if (is3d) {
          s->mapped3d = calloc(s->per_layer, sizeof *s->mapped3d);
          s->col_slot = calloc((size_t)s->ncols * s->col_units, sizeof *s->col_slot);
-@@ -7340,6 +7564,7 @@ - (void)dealloc {
+@@ -7836,6 +8060,7 @@ - (void)dealloc {
      return s;
  }
  
@@ -737,7 +769,7 @@ index 41874b4d..2c4e1837 100644
  typedef struct { id<MTLHeap> heap; MTL4UpdateSparseTextureMappingOperation *op; size_t n, cap; } sp_ops;
  static void sp_op(sp_ops *o, MTL4UpdateSparseTextureMappingOperation x) {
      if (o->n == o->cap) { o->cap = o->cap ? 2 * o->cap : 64; o->op = realloc_or_die(o->op, o->cap * sizeof *o->op, "the sparse mapping operations"); }
-@@ -7506,6 +7731,7 @@ static void sp_tile(sp_look *c, uint32_t y, uint32_t i) {
+@@ -8002,6 +8227,7 @@ static void sp_tile(sp_look *c, uint32_t y, uint32_t i) {
              uint32_t w, h; tex_lsize(t, tl, &w, &h, NULL); size_t pitch = (size_t)((w + bw - 1) / bw) * bpb, rows = (h + bh - 1) / bh;
              sp_stg(c, pitch * rows);
              if (nvn_deswizzle_from(&t->d, tl, y, c->tail, y * s->layer_size + s->tail_off, (uint8_t *)c->stg.contents + c->stg_off, pitch)) { RED_ONCE(147, "sparse tail level %u of format %#x not decoded", tl, t->d.format); break; }
@@ -745,7 +777,7 @@ index 41874b4d..2c4e1837 100644
              up_blit_add_at(c->stg, c->stg_off, pitch, pitch * rows, MTLSizeMake(w, h, 1), c->tex, y, tl, MTLOriginMake(0, 0, 0)); c->stg_off += (pitch * rows + 255) & ~(size_t)255;
          }
      } else {
-@@ -7513,6 +7739,7 @@ static void sp_tile(sp_look *c, uint32_t y, uint32_t i) {
+@@ -8009,6 +8235,7 @@ static void sp_tile(sp_look *c, uint32_t y, uint32_t i) {
          sp_stg(c, SP_TILE);
          uint32_t wb, rows; size_t tpitch = (size_t)(s->tw / bw) * bpb;   // a tile's row of blocks: 64 KB / its block rows
          if (nvn_deswizzle_tile(&t->d, l, tx, ty, c->tile, (uint8_t *)c->stg.contents + c->stg_off, tpitch, &wb, &rows)) { RED_ONCE(148, "sparse tile of format %#x not decoded", t->d.format); return; }
@@ -753,11 +785,10 @@ index 41874b4d..2c4e1837 100644
          if (wb && rows) up_blit_add_at(c->stg, c->stg_off, tpitch, tpitch * rows, MTLSizeMake(MIN(s->tw, lw - x0), MIN(s->th, lh - y0), 1), c->tex, y, l, MTLOriginMake(x0, y0, 0));
          c->stg_off += SP_TILE;
          if (p) sp_tl_of(*sl - 1)->stamp = c->stamp;   // taken before the protection above
-@@ -7673,7 +7900,17 @@ static size_t mtl_pf_bytes(MTLPixelFormat pf) {
+@@ -8169,6 +8396,16 @@ static size_t mtl_pf_bytes(MTLPixelFormat pf) {
      return zb;
  }
  static uint64_t g_tex_zeroed;
--static void tex_zero_fill(id<MTLTexture> mt) {
 +static id<MTLBuffer> astc_zero_buf(size_t need) {   // a buffer of constant-(0,0,0,0) ASTC blocks (an all-zero block is invalid ASTC)
 +    static id<MTLBuffer> zb; static size_t zn;
 +    if (need > zn) {
@@ -768,11 +799,31 @@ index 41874b4d..2c4e1837 100644
 +    }
 +    return zb;
 +}
+ // New render targets made while a pass opens (rp_begin_ex_) are zeroed by that pass's load clear instead of an upload-batch copy; a clear of the game's own makes the zeros unneeded.
+ // New GPU-only (CPU_NO_ACCESS) render targets made outside an open pass are zeroed in a clear pass on g_cb when no non-blit encoder is open, avoiding upload-batch copies and allocator waits.
+ // Single-sample Depth16Unorm / Depth32Float keep tex_zero_fill's row copies in tex_zero_main (clear passes on large depth attachments hit M3 Pro OutOfMemory; docs/reference/memory.md).
+@@ -8217,7 +8454,7 @@ static void tex_zero_fill_rt(const tex_t *t, id<MTLTexture> mt) {
+     int gpu = tex_gpu_only(t, mt);
+     if (g_zp_open && g_zp_n < ZP_MAX && zp_eligible(mt)) { g_zp_gpu[g_zp_n] = (uint8_t)gpu; g_zp[g_zp_n++] = mt; return; }
+     if (gpu && tex_zero_main(mt)) return;
+-    g_zm_batch++; tex_zero_fill(mt);
++    g_zm_batch++; tex_zero_fill(mt, 0);
+ }
+ static id<MTLTexture> zp_take(id<MTLTexture> a) {
+     if (!a || !g_zp_n) return nil;
+@@ -8227,9 +8464,9 @@ static void tex_zero_fill_rt(const tex_t *t, id<MTLTexture> mt) {
+ }
+ static void zp_close(void) {
+     g_zp_open = 0;
+-    while (g_zp_n) { g_zp_n--; id<MTLTexture> t = g_zp[g_zp_n]; g_zp_copied++; if (g_zp_gpu[g_zp_n] && tex_zero_main(t)) continue; g_zm_batch++; tex_zero_fill(t); }
++    while (g_zp_n) { g_zp_n--; id<MTLTexture> t = g_zp[g_zp_n]; g_zp_copied++; if (g_zp_gpu[g_zp_n] && tex_zero_main(t)) continue; g_zm_batch++; tex_zero_fill(t, 0); }
+ }
+-static void tex_zero_fill(id<MTLTexture> mt) {
 +static void tex_zero_fill(id<MTLTexture> mt, int bc_astc_tex) {
      static int warned;
      if (!atomic_load(&g_sub_thread_set) || !on_sub_thread()) return;   // the upload batch belongs to the submit thread only
      MTLTextureType tt = mt.textureType;
-@@ -7722,6 +7959,19 @@ static void tex_zero_fill(id<MTLTexture> mt) {
+@@ -8278,6 +8515,19 @@ static void tex_zero_fill(id<MTLTexture> mt) {
          return;
      }
      if (tt == MTLTextureTypeTextureBuffer) return;
@@ -792,7 +843,7 @@ index 41874b4d..2c4e1837 100644
      size_t bpp = mtl_pf_bytes(mt.pixelFormat);
      if (!bpp) { if (!warned++) MLOG("new-texture zeroing: pixel format %lu not cleared (compressed / unsupported)", (unsigned long)mt.pixelFormat); return; }
      NSUInteger slices = mt.arrayLength * (tt == MTLTextureTypeCube || tt == MTLTextureTypeCubeArray ? 6 : 1);
-@@ -7738,6 +7988,7 @@ static void tex_zero_fill(id<MTLTexture> mt) {
+@@ -8294,6 +8544,7 @@ static void tex_zero_fill(id<MTLTexture> mt) {
          for (NSUInteger slice = 0; slice < slices; slice++) for (NSUInteger d = 0; d < z; d += depth) for (NSUInteger y = 0; y < h; y += rows) {
              NSUInteger n = MIN(rows, h - y);
              up_blit_add_at(zb, 0, row, row * n, MTLSizeMake(w, n, MIN(depth, z - d)), mt, slice, l, MTLOriginMake(0, y, d));
@@ -800,7 +851,7 @@ index 41874b4d..2c4e1837 100644
          }
      }
      [g_up_texs addObject:mt];
-@@ -8907,6 +9158,7 @@ void mtl_wt_stats(uint64_t *blits, uint64_t *bytes) {
+@@ -9481,6 +9732,7 @@ void mtl_wt_stats(uint64_t *blits, uint64_t *bytes) {
  }
  static int wt_subregion_on(void) { static int on = -1; if (on < 0) { const char *e = getenv("DM_NVN_WT_SUBREGION"); on = !e || atoi(e) != 0; } return on; }
  static int wt_pkg_eligible(const NvPkg *pk, const tex_t *t) {
@@ -808,7 +859,7 @@ index 41874b4d..2c4e1837 100644
      return pk && pk->tex && !pk->tex.parentTexture && !pk->sparse && !pk->ps && !pk->view && !pk->movie_gen
          && !(t->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET))
          && t->d.samples <= 1 && !rb_packed_shift(t->d.format) && !rgb3_comp_bytes(t->d.format) && !fmt_depth(t->d.format)
-@@ -9615,7 +9867,7 @@ static void fam_decompress(const tex_t *t, id<MTLTexture> base0) {
+@@ -10197,7 +10449,7 @@ static void fam_decompress(const tex_t *t, id<MTLTexture> base0, MTLTextureUsage
      id<MTLTexture> zero = [no->heap newTextureWithDescriptor:largest offset:0];
      if (zero) {
          objc_setAssociatedObject(zero, &g_image_heap_owner_key, no, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -817,7 +868,7 @@ index 41874b4d..2c4e1837 100644
      }
      NSMutableArray<id<MTLTexture>> *new_list = [NSMutableArray arrayWithCapacity:old_list.count];
      for (id<MTLTexture> old_mt in old_list) {
-@@ -9718,7 +9970,7 @@ static void fam_decompress(const tex_t *t, id<MTLTexture> base0) {
+@@ -10313,7 +10565,7 @@ static void fam_decompress(const tex_t *t, id<MTLTexture> base0, MTLTextureUsage
          // Initialize the whole family, including storage outside a first-used small resolution. Only a new heap is zeroed; later descriptors alias its existing bytes.
          id<MTLTexture> zero = largest == d ? mt : [owner->heap newTextureWithDescriptor:largest offset:0];
          if (!zero) return nil;
@@ -826,7 +877,7 @@ index 41874b4d..2c4e1837 100644
      }
      return mt;
  }
-@@ -9946,6 +10198,7 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
+@@ -10632,6 +10884,7 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
              return NULL;
          }
          if (pk && pk->ps) { sparse_look(pk->ps, t); return tex_mtl_result(pk->tex, owned); }   // a placement sparse texture: its tiles follow the game's mappings
@@ -834,8 +885,8 @@ index 41874b4d..2c4e1837 100644
          if (!pk) { id<MTLTexture> made = nil; NvSparse *ps = sparse_make(t, 0, &made);
              if (ps) { pk = [NvPkg new]; pk->pool = t->pool; pk->ps = ps; pk->tex = made; pk->sparse = 1; sparse_sync(ps, t, 1); tex_put(t->serial, pk); return tex_mtl_result(pk->tex, owned); } }
          if (pk) {   // Already uploaded: check the covered pages only if there has been a guest write since the last check
-@@ -9993,7 +10246,7 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
-             uint64_t st, vg = nvn_sparse_gen(), b0 = g_bp_up_bytes, lg = atomic_load(&g_up_lost_gen), c0 = g_up_cpu_count, t0 = bp_now(); unsigned taken = 0;
+@@ -10686,7 +10939,7 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
+             uint64_t st, vg = nvn_sparse_gen(), sw0 = nvn_dirty_sparse_writes(), b0 = g_bp_up_bytes, lg = atomic_load(&g_up_lost_gen), c0 = g_up_cpu_count, t0 = bp_now(); unsigned taken = 0;
              id<MTLTexture> nt = pkg_upload(t, &st, reuse, pk->tex.usage, whole ? nil : pk->tex, pk->span, pk->stamp, &taken);
              reup_note(pk, t, taken, g_bp_up_bytes - b0, bp_now() - t0, g_up_cpu_count != c0);
 -            if (nt) { id<MTLTexture> old = pk->tex; pkg_replace_texture(pk, nt); pk->stored = 0; pk->movie_gen = 0; pk->part = taken != 0; if (!taken) pk->lost_gen = lg;
@@ -843,8 +894,8 @@ index 41874b4d..2c4e1837 100644
                  if (old.parentTexture) defer_obj_unref(old);
                  else {
                      if (pk->spare && pk->spare != nt) defer_obj_release(pk->spare);   // still in use, or of another shape: retired as before
-@@ -10010,8 +10263,15 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
-         pk->sparse = t->pool && nvn_sparse_pool(t->pool); pk->vgen = pk->vseen = nvn_sparse_gen(); pk->used_tu = g_tu_now; pk->mem = (uintptr_t)t->mem; pk->pool = t->pool; pk->size = t->L.size;
+@@ -10704,8 +10957,15 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
+         pk->sparse = t->pool && nvn_sparse_pool(t->pool); pk->vgen = pk->vseen = nvn_sparse_gen(); pk->wseen = nvn_dirty_sparse_writes(); pk->used_tu = g_tu_now; pk->mem = (uintptr_t)t->mem; pk->pool = t->pool; pk->size = t->L.size;
          pk->lost_gen = atomic_load(&g_up_lost_gen);
          pk->sub = g_sub_serial; pk->own = nvn_dirty_own_writes();
 +        uint64_t wb = 0; id<MTLTexture> ph = nil;
@@ -856,29 +907,29 @@ index 41874b4d..2c4e1837 100644
          pk->tex = pkg_upload(t, &pk->stamp, nil, 0, nil, NULL, 0, NULL);
          if (!pk->tex) return NULL;
 +        whole_account(pk->tex, wb);   // no-bc: counted against the budget
+         pk->sp_untracked = (uint8_t)g_up_sparse_untracked;
          pk->span = nvn_dirty_span(t->mem, t->L.size);
          atomic_store_explicit(&pk->wt_stamp, pk->stamp, memory_order_release);
-         pk->seen = pk->stamp; g_pkg_uploads++; pkg_hash_take(pk, t);   // "nothing written since" starts at the stamp: a write that faulted during the upload moved "now" past it
-@@ -10091,6 +10351,8 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
-     if (lin_unmapped) return NULL;
-     if (mt) tex_meta_set(mt, t, TEX_META_LINEAR, 0);
-     if (!mt && t->pool && nvn_sparse_pool(t->pool)) mt = sparse_gpu_make(t);   // a sparse GPU texture: only mapped tiles take memory, and tiles share physical pages across textures
+@@ -10790,6 +11050,8 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
+         mt = sparse_gpu_make(t);   // a sparse GPU texture: only mapped tiles take memory, and tiles share physical pages across textures
+         if (mt && (mt.usage & (MTLTextureUsageRenderTarget | MTLTextureUsageShaderWrite))) { tu = 1; tu_unheld = 1; }
+     }
 +    uint64_t gwb = 0;
 +    if (!mt && nobc_refuse(t, 0, &gwb, &mt) && !mt) return NULL;   // no-bc: made whole without BC over the budget: a placeholder with no tiles (nvn_nobc_sparse.inc)
      if (!mt) {
          MTLTextureDescriptor *d = tex_desc(t, 0);
          if (!d) return NULL;
-@@ -10099,7 +10361,7 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
+@@ -10798,7 +11060,7 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
          if (!mt) mt = image_texture(t, d);
          if (mt) tex_meta_set(mt, t, TEX_META_GPU_ONLY, 0);
          if (!mt) { mt = rh_texture(t, d); if (!mt) mt = [g_dev newTextureWithDescriptor:d];
--            if (mt) { res_add(mt); int filled = 0; if (!bcp_up_fill(t, mt)) { filled = tex_init_fill(t, mt); if (!filled) tex_zero_fill(mt); }
-+            if (mt) { whole_account(mt, gwb) /* no-bc: counted */; tex_tag_format(mt, t->d.format); res_add(mt); int filled = 0; if (!bcp_up_fill(t, mt)) { filled = tex_init_fill(t, mt); if (!filled) { uint32_t apf; tex_zero_fill(mt, bc_astc(t, &apf)); } }
+-            if (mt) { res_add(mt); int filled = 0; if (!bcp_up_fill(t, mt)) { filled = tex_init_fill(t, mt); if (!filled) tex_zero_fill_rt(t, mt); }
++            if (mt) { whole_account(mt, gwb) /* no-bc: counted */; tex_tag_format(mt, t->d.format); res_add(mt); int filled = 0; if (!bcp_up_fill(t, mt)) { filled = tex_init_fill(t, mt); if (!filled) { uint32_t apf; int bca = bc_astc(t, &apf); if (bca) tex_zero_fill(mt, bca); else tex_zero_fill_rt(t, mt); } }
                  tex_meta_set(mt, t, filled ? TEX_META_INIT_FILL : TEX_META_GPU_ONLY, 0); } }   // a side of a compressed-alias pair takes the other side's bytes (bcp_up_fill)
          if (!mt) { RED_ONCE(2, "failed to create MTLTexture %ux%u format %#x target %d", t->d.width, t->d.height, t->d.format, t->d.target); return NULL; }
      }
-@@ -10116,8 +10378,49 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
-     else if (tu) tu_register(mt, t->serial);
+@@ -10815,8 +11077,49 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
+     else if (tu) tu_register(mt, t->serial, tu_unheld);
      return tex_mtl_result(got, owned);
  }
 +// Live textures by NVN source format and what they are stored as (the memory line's second line): the NVN format is attached to each MTLTexture the host creates for a game texture (tex_tag_format), the stored format is the Metal one.
@@ -927,7 +978,7 @@ index 41874b4d..2c4e1837 100644
  // The frame hook samples every 300 frames. For the first 400 reports, a change of at least 64 MB in resident or GPU allocated memory also triggers a report. After 400 reports, log every 3000 frames.
  // All integers (the frame hook runs on the guest thread's small stack, so no floating-point formatting).
  static _Atomic uint64_t g_gptr_bindings, g_gptr_reads, g_gptr_added, g_gptr_bytes;   // gmem_discover: bindings with sources, readable words, newly addressed logical pool/run ranges and bytes
-@@ -10156,6 +10459,7 @@ void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
+@@ -10855,6 +11158,7 @@ void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
      pthread_mutex_lock(&g_res_mu); unsigned long nr = (unsigned long)g_res_objects.count; pthread_mutex_unlock(&g_res_mu);
      int live = 0, peak = 0, cap = 0; nvn_dirty_stat(&live, &peak, &cap);
      pthread_mutex_lock(&g_smu); own_stats os = own_stats_locked(); own_alias_stats as = own_alias_stats_locked(); unsigned ns = os.live, ashared = as.n, nghost = os.ghost, nwait = os.retire_wait; uint64_t ghost_puts = os.ghost_puts;
@@ -935,10 +986,10 @@ index 41874b4d..2c4e1837 100644
      own_alias_unheld au = own_alias_unheld_locked();   // shared textures nothing but the sharing table keeps: kept until their storage is taken over or their pool goes
      pthread_mutex_unlock(&g_smu);
      unsigned long dead_n = 0; unsigned long long dead_mb = 0;
-@@ -10176,11 +10480,16 @@ void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
-         MLOG("system memory at frame %llu: free %llu MB, wired %llu MB, compressed %llu MB, file-backed %llu MB, purgeable %llu MB, of %llu MB; residency set %llu MB; %s", frame,
+@@ -10883,11 +11187,16 @@ void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
+         MLOG("system memory at frame %llu: free %llu MB, wired %llu MB, compressed %llu MB, file-backed %llu MB, purgeable %llu MB, of %llu MB; residency set %llu MB%s; %s", frame,
               (unsigned long long)sm.free, (unsigned long long)sm.wired, (unsigned long long)sm.compressed, (unsigned long long)sm.file, (unsigned long long)sm.purgeable, (unsigned long long)sm.total,
-              (unsigned long long)(atomic_load_explicit(&g_res_alloc_bytes, memory_order_relaxed) >> 20), pl); }
+              (unsigned long long)(atomic_load_explicit(&g_res_alloc_bytes, memory_order_relaxed) >> 20), snap_s, pl); }
 +    { unsigned npso, ncps, nshc; mem_cache_counts(&npso, &ncps, &nshc); pthread_mutex_lock(&g_keep_mu); unsigned nkd = g_keep_dec.n; pthread_mutex_unlock(&g_keep_mu);
 +      MLOG("memory caches: render pipelines %u, compute pipelines %u, shaders %u, BC keep decisions %u; unreferenced shared textures %u: %u over a pool buffer, %u with own memory (%llu MB)",
 +           npso, ncps, nshc, nkd, aorph, aorph_buf, aorph_own, (unsigned long long)(aorph_own_b >> 20)); }
@@ -952,7 +1003,7 @@ index 41874b4d..2c4e1837 100644
      if (g_allocprof > 0) { char ab[256]; int o = 0; for (int i = 0; i < g_alloc_n && o < 200; i++) o += snprintf(ab + o, sizeof ab - o, " #%d %llu MB", i, (unsigned long long)(g_alloc4[i].allocatedSize >> 20));
          for (int i = 0; i < 3 && o < 240; i++) o += snprintf(ab + o, sizeof ab - o, " up%d %llu pres%d %llu", i, (unsigned long long)(g_up_alloc4[i].allocatedSize >> 20), i, (unsigned long long)(g_present_alloc4[i].allocatedSize >> 20));
          MLOG("command allocator usage:%s", ab);
-@@ -10242,6 +10551,7 @@ int mtl_tex_release(tex_t *t) {
+@@ -10949,6 +11258,7 @@ int mtl_tex_release(tex_t *t) {
      pthread_mutex_unlock(&g_smu);
      vtex_del(t->serial);   // do not dereference t->pool: a game may finalize a texture after its pool was freed
      serial_del(t->serial);
@@ -960,7 +1011,7 @@ index 41874b4d..2c4e1837 100644
      // Only the first release of a serial retires its descriptors. NVNtexture is plain data: Breath of the Wild copies texture objects and finalizes each copy
      // (about 100 a frame), so the same serial came back here again and again while its descriptor list grew (5,900 IDs registered with one serial); each walk
      // found them all retired already, and the walks took about as much of the game thread as the game. Descriptors registered after the first release are
-@@ -10560,11 +10870,12 @@ static int gsb_target(const tex_t *t) {
+@@ -11261,11 +11571,12 @@ static int gsb_target(const tex_t *t) {
      if (tex_storage_dst(t)) return 1;
      return tex_storage_ok(t, !fmt_compressed(t->d.format)) && !tex_cpu_written(t);
  }
@@ -975,7 +1026,7 @@ index 41874b4d..2c4e1837 100644
  }
  // Storage stored into in the command buffer being encoded, [lo, hi) (g_cbgen counts the main command buffers committed); a store that finds the set full holds all storage until it is committed
  static uint64_t g_gsbh_gen; static uint64_t g_gsbh_lo[64], g_gsbh_hi[64]; static int g_gsbh_n, g_gsbh_full;
-@@ -10911,8 +11222,9 @@ static void rt_mirror_defer(void) {
+@@ -11612,8 +11923,9 @@ static void rt_mirror_defer(void) {
  // through an RGBA16UI view: one pixel = one 8-byte block, i.e. BC4 encoded on the GPU). Metal can neither attach a compressed format as a colour attachment nor create compressed <-> uncompressed views
  // (the pipeline descriptor validation aborts the process). A BC texture with an uncompressed view whose pixel size equals the block size is drawn through a shadow (bcrt_attach); any other compressed target
  // is left out (a pass with no attachment at all skips its draws), with a red line
@@ -986,7 +1037,7 @@ index 41874b4d..2c4e1837 100644
  static int bc_block_bytes(MTLPixelFormat f) {   // bytes per 4x4 block of a BC format, 0 for other formats
      if (f < MTLPixelFormatBC1_RGBA || f > MTLPixelFormatBC7_RGBAUnorm_sRGB) return 0;
      return f <= MTLPixelFormatBC1_RGBA_sRGB || f == MTLPixelFormatBC4_RUnorm || f == MTLPixelFormatBC4_RSnorm ? 8 : 16;
-@@ -11119,6 +11431,11 @@ static MTLPixelFormat rt_view_fmt_predict(const tex_t *t, id<MTLTexture> base, c
+@@ -11820,6 +12132,11 @@ static MTLPixelFormat rt_view_fmt_predict(const tex_t *t, id<MTLTexture> base, c
  }
  static void attach(MTLRenderPassAttachmentDescriptor *a, const tex_t *t, const view_t *v, int has_v, int is_color) {
      id<MTLTexture> base = tex_mtl_replay(t); sparse_gpu_wrote(t); tu_wrote(base); bcp_wrote(t, base, has_v && v->set_levels ? v->base_level : 0);
@@ -998,7 +1049,7 @@ index 41874b4d..2c4e1837 100644
      // A texture made without render-target use (packaged or CPU-written, uploaded from its storage) drawn into: give it that use, as a clear of one does (clear_tex). Metal's validation
      // stops at such an attachment; without it Tears of the Kingdom drew its terrain normal maps into textures made for reading only
      if (base && !(base.usage & MTLTextureUsageRenderTarget) && !mtl_fmt_block(base.pixelFormat) && base.sampleCount == 1) base = tex_upgrade(t, base, MTLTextureUsageRenderTarget, base.pixelFormat);
-@@ -11799,6 +12116,7 @@ static void shmap_read(void) {
+@@ -12523,6 +12840,7 @@ static void shmap_read(void) {
      // Multi-program applications (DM_PROGRAMS): a program that mounts another program's RomFS by index (e.g. ROMANCE OF THE THREE KINGDOMS 8 REMAKE program 1 mounting program 0)
      // loads shaders from that sibling's RomFS. Merge any sibling NVN shader maps without overriding this program's own keys; sibling .img and c1/cb tables open lazily on first load.
      dm_programs_each(shmap_add_sibling_cb, NULL);
@@ -1006,7 +1057,7 @@ index 41874b4d..2c4e1837 100644
      MLOG("shader route B (translated Switch originals): shader map %lu entries (%s), metallib directory %s", (unsigned long)g_shmap.count, path.UTF8String, g_msl_dir.UTF8String);
  }
  
-@@ -13761,6 +14079,9 @@ static int treg_swizzle(const treg_t *r, MTLPixelFormat base_pf, int in_place, u
+@@ -14839,6 +15157,9 @@ static inline __attribute__((always_inline)) int treg_view_fresh(const treg_t *r
      if ((r.has_v && (r.v.set_format || r.v.set_levels || r.v.set_layers || r.v.set_target)) || need_sw || stv) {
          if (!r.has_v) memset(&r.v, 0, sizeof r.v);
          uint32_t pf = view_pf ? view_pf : (uint32_t)base.pixelFormat;
@@ -1016,15 +1067,15 @@ index 41874b4d..2c4e1837 100644
          if (stv) {
              pf = MTLPixelFormatX32_Stencil8;
              // NVN's stencil mode exposes stencil on each component. Metal's view exposes it on red;
-@@ -28507,6 +28828,7 @@ static void draw_body(const p_draw *dw, const p_draw_idx *di) {
+@@ -32821,6 +33142,7 @@ static void draw_body(const p_draw *dw, const p_draw_idx *di) {
  // as a draw does, and the prewarm builds the common one
  typedef struct { const void *cs; uintptr_t off; } cps_key;
  static nvn_hmap g_cps = {.klen = sizeof(cps_key)};
 +static void mem_cache_counts(unsigned *pso, unsigned *cps, unsigned *shc) { *pso = g_pso.n; *cps = g_cps.n; *shc = (unsigned)g_shcache.count; }   // read without a lock, like the other readouts of the memory line
- // shader_load can return distinct objects for a prefetch and a warm task. The library key is
- // immutable during a run; the selected entry (including entry_z) distinguishes depth variants.
- // Both loaders use the library's default function constants. Never equate unnamed test/stub shaders.
-@@ -29017,6 +29339,7 @@ static void copy_t2b(const p_copy_b2t *c, uint32_t size) {
+ static nvn_hmap g_cps_evict = {.klen = sizeof(cps_key)}, g_cps_warm = {.klen = sizeof(cps_key)};
+ // Proactive two-generation (hot / warm) rotation for archive-backed Metal 4 pipelines (#4223):
+ // AGX allocates compiled shader variants in 16 MiB GPU slabs and never unmaps allocated slabs,
+@@ -33435,6 +33757,7 @@ static void copy_t2b(const p_copy_b2t *c, uint32_t size) {
      g_wr_epoch++; g_mdx_epoch++;
      id<MTLTexture> t = tex_mtl_all(c->tex);
      if (!t) return;
@@ -1032,7 +1083,7 @@ index 41874b4d..2c4e1837 100644
      unsigned level = c->has_view && c->view.set_levels ? c->view.base_level : 0, layer0 = c->has_view && c->view.set_layers ? c->view.min_layer : 0;
      if (level == 0) ua_before_read(c->tex, t);
      int bw, bh, bpb = nvn_fmt_bpb(c->tex->d.format, &bw, &bh);
-@@ -29161,6 +29484,7 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
+@@ -33579,6 +33902,7 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
      id<MTLTexture> mt = tex_mtl_(t, &in_storage); AP_E(4);
      if (in_storage) { read_texels_storage(t, level, layer0, r, dst, row, img); return; }
      if (!mt || !tex_level_ok(mt, level, "CPU readback") || !fam_is_valid(mt)) { memset(dst, 0, img * nz); return; }
@@ -1040,7 +1091,7 @@ index 41874b4d..2c4e1837 100644
      mtl_finish_gpu_at(WS_READTEX);
      int rgb3 = rgb3_comp_bytes(t->d.format);
      size_t mwb = rgb3 ? (size_t)r->width * (size_t)rgb3 * 4u : wb;
-@@ -29259,6 +29583,33 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
+@@ -33671,6 +33995,33 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
      if (is3d && passdump()) { const char *dd = getenv("DM_NVN_CBDUMP"); if (dd) {   // the source bytes of a 3D upload, beside the uniform dumps (F<frame>_c3d_<serial>.bin)
          char p[1024]; snprintf(p, sizeof p, "%s/F%llu_c3d_%llu.bin", dd, (unsigned long long)atomic_load(&g_cur_frame), (unsigned long long)c->tex->serial);
          FILE *f = fopen(p, "wb"); if (f) { fwrite((const uint8_t *)sb.contents + mo, 1, img * nz, f); fclose(f); } } }
@@ -1074,8 +1125,8 @@ index 41874b4d..2c4e1837 100644
      int rgb3 = rgb3_comp_bytes(c->tex->d.format);
      uint64_t gsrc = sb.gpuAddress + mo; size_t grow = row, gimg = img;   // the guest's bytes, the storage's order (gsb_store_buf)
      if (rgb3) {
-@@ -29323,6 +29674,35 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
-     if (level == 0) ua_note_write(c->tex, t, 0, 0);
+@@ -33736,6 +34087,35 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
+     fb_snap_invalidate(c->tex->serial);
  }
  
 +// No BC + Legacy Device Pack: the game copies textures from files (already ASTC 4x4) whole into a BC3 texture array it creates itself (created as RGBA8 when there is no BC). On Switch the two formats have the same block size and
@@ -1110,7 +1161,7 @@ index 41874b4d..2c4e1837 100644
  // Texture copies a blit cannot do -- a format change, a scaled region or a mirrored one (MIRROR_X / MIRROR_Y) (Link's Awakening converts its 1408x792 RG11B10F scene to RGBA16F every frame; Super Mario 3D World scales 1920x1080 to 1280x720
  // when leaving the title): one render pass per layer that draws the source region into the destination region, nearest or (LINEAR_FILTER) bilinear. Float, unorm and sRGB formats only, 2D / 2D array,
  // destinations that can be render targets; anything else returns 0 and keeps the red line. Depth (Depth32Float / Depth32Float_Stencil8 / Depth16Unorm into the same format; Kirby Air Riders halves a 4096x4096 Depth16Unorm shadow map) is drawn by writing depth from the fragment shader,
-@@ -29508,7 +29888,8 @@ static void draw_tex(const p_draw_tex *c) {
+@@ -33929,7 +34309,8 @@ static void draw_tex(const p_draw_tex *c) {
  // turns pairs off, for an A/B test
  static int bcp_on(void) {
      static int on = -1;
@@ -1120,7 +1171,7 @@ index 41874b4d..2c4e1837 100644
      return on;
  }
  // A texture's side of a pair: its bytes a texel or a block (8 or 16), negated for a BC format; 0 for none
-@@ -30458,6 +30839,12 @@ static void ua_prepare_shader(NvShader *sh, int st) {
+@@ -34982,6 +35363,12 @@ static void ua_prepare_shader(NvShader *sh, int st) {
      PD("t src=%llu lv%u sl%u xyz=%d,%d,%d dst=%llu lv%u sl%u xyz=%d,%d,%d size=%d,%d,%d", c->src->serial, sl, sz0, c->sr.xoffset, c->sr.yoffset, c->sr.zoffset,
         c->dst->serial, dl, dz0, c->dr.xoffset, c->dr.yoffset, c->dr.zoffset, c->sr.width, c->sr.height, c->sr.depth);
      int s3 = c->src->d.target == 2, d3 = c->dst->d.target == 2, nz = c->sr.depth ? c->sr.depth : 1;
@@ -1133,12 +1184,11 @@ index 41874b4d..2c4e1837 100644
      // The draw path renders into the destination: one made without render-target use (packaged) gets it first, as a whole-level clear does (Paper Mario: The Thousand-Year Door copies a
      // 128x128 RGBA8 render target into an RG8 texture, mirrored in Y)
      if ((c->sr.width != c->dr.width || c->sr.height != c->dr.height || s.pixelFormat != d.pixelFormat || (c->flags & (NVN_COPY_FLAGS_MIRROR_X_BIT | NVN_COPY_FLAGS_MIRROR_Y_BIT))) && !s3 && !d3
-@@ -31339,8 +31726,21 @@ static cctx_t cctx_take(void) {
+@@ -35861,7 +36248,21 @@ static cctx_t cctx_take(void) {
  }
  // When the game itself asks for 30 fps (pacing by the game's present interval, interval 2, hle_nvn.c) the display link runs at 30 Hz too: games whose logic counts frames, such as Engage, are not pulled up to 60 fps by the display link on iOS
  __attribute__((weak)) int nvn_game_fps(void) { return 60; }   // hle_nvn.c provides the strong definition
--int mtl_fps_target(void) { static int env = -2; if (env == -2) { const char *e = getenv("DM_FPS"); env = e ? atoi(e) : -1; if (env != 30 && env != 60) env = -1; else MLOG("DM_FPS=%d: frame rate pinned by the test switch", env); }
--    int g = nvn_game_fps(); return env > 0 ? env : g == 30 || g == 40 || g == 120 ? g : 60; }   // 40: frame step in ticks of 1/120 s (hle_nvn.c fps_step_cap)
+-int mtl_fps_target(void) { int g = nvn_game_fps(); return g == 30 || g == 40 || g == 120 ? g : 60; }   // 40: frame step in ticks of 1/120 s (hle_nvn.c fps_step_cap)
 +// The frame-rate override: 0 = auto (the game's own request above: 30, or 120 with the 120 fps setting), 30 or 60 = pinned. DM_FPS from the environment (the launcher's Frame rate row for a game without its own, settings.tsv) sets the first value; mtl_fps_set can replace it at any time, so every reader calls mtl_fps_target each time and
 +// link_sync follows within a frame. -1 = not read yet
 +static _Atomic int g_fps_user = -1;
@@ -1157,7 +1207,7 @@ index 41874b4d..2c4e1837 100644
  // Hand a submission to the GPU in segments (DM_NVN_CUT=draw count, 0 = off; default 64): when the game holds back the next frame's submit until this frame's GPU work is done (The Legend of Zelda: Breath of the Wild: the main thread's nvnSyncWait on the fence of the frame just submitted),
  // the GPU sits idle for the milliseconds the host spends translating inside the submit (in the shrine each frame is GPU 13 ms + translation 7 ms back to back). Each time this many draws have accumulated, the command buffer encoded so far is committed between two passes: the GPU runs the earlier passes while the CPU translates the later ones.
  // Cut only when no encoder is open and no pass is deferred / merged / hoisted; commit this batch's uploads first (later draws use them). The fence signal and completion work stay on the last segment only: the queue executes in commit order and every encoder starts with a queue barrier
-@@ -31615,6 +32015,87 @@ static void clear_ds_tri(const p_clear_ds *c) {
+@@ -36134,6 +36535,87 @@ static void clear_ds_tri(const p_clear_ds *c) {
         (unsigned long)sc.x, (unsigned long)sc.y, (unsigned long)sc.width, (unsigned long)sc.height);
  }
  
@@ -1245,7 +1295,7 @@ index 41874b4d..2c4e1837 100644
  static int draw_copy_overlap(uint64_t a, uint64_t n, uint64_t b, uint64_t m) {
      return n && m && (a <= b ? b - a < n : a - b < m);
  }
-@@ -32802,6 +33283,23 @@ static void hdr_layer_update(MTLPixelFormat src) {
+@@ -37337,6 +37819,23 @@ static void hdr_layer_update(MTLPixelFormat src) {
  // The rectangle of the canvas (dw x dh) the picture (pw x ph) is drawn into: the picture's aspect ratio kept and centred, black bars in the rest (no stretching when the screen's ratio
  // differs from the game's, e.g. iPhone about 19.5:9 against the game's 16:9); when the ratios differ by under 1 % (the remainder from a game width that is a multiple of 8 in the
  // full-screen setup, e.g. 1952x900 against 2868x1320 differs by 0.17 %) the whole canvas, leaving no border of a few pixels
@@ -1269,17 +1319,17 @@ index 41874b4d..2c4e1837 100644
  static MTLViewport present_viewport(double pw, double ph, double dw, double dh) {
      double s = fmin(dw / pw, dh / ph), w = round(pw * s), h = round(ph * s);   // the size first: pw * s can land a hair over the canvas (1600 * 1710 / 1600 = 1710.0000000000002) and floor of half the negative rest put the picture at x = -1, its first column off the left edge
      MTLViewport vp = {floor((dw - w) / 2), floor((dh - h) / 2), w, h, 0, 1};
-@@ -32838,6 +33336,7 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
+@@ -37367,6 +37866,7 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
      double dw = dst.width, dh = dst.height, pw, ph;
-     present_shape(src, crop, &pw, &ph);
+     present_shape(&pw, &ph);
      MTLViewport vp = present_viewport(pw, ph, dw, dh);
 +    present_fill_apply(&vp, r, pw, ph, dw, dh);   // DM_SCREEN_FILL
      NSUInteger cx = r[0], cy = r[1], cw = r[2], ch = r[3];
      static uint64_t last_crop[8]; uint64_t meta[8] = {src.width, src.height, cx, cy, cw, ch, dst.width, dst.height};
      if (memcmp(meta, last_crop, sizeof meta)) { memcpy(last_crop, meta, sizeof meta);
-@@ -33251,6 +33750,7 @@ static int present_encode_m4(id<MTL4CommandBuffer> cb, id<MTLTexture> src, id<MT
+@@ -37781,6 +38281,7 @@ static int present_encode_m4(id<MTL4CommandBuffer> cb, id<MTLTexture> src, id<MT
      double dw = dst.width, dh = dst.height, pw, ph;
-     present_shape(src, crop, &pw, &ph);
+     present_shape(&pw, &ph);
      MTLViewport vp = present_viewport(pw, ph, dw, dh);
 +    present_fill_apply(&vp, r, pw, ph, dw, dh);   // DM_SCREEN_FILL
      int full = vp.originX == 0 && vp.originY == 0 && vp.width == dw && vp.height == dh;
@@ -1287,7 +1337,7 @@ index 41874b4d..2c4e1837 100644
      static int direct_ok = -1; if (direct_ok < 0) { const char *e = getenv("DM_FX_DIRECT"); direct_ok = !(e && !strcmp(e, "0")); }
 diff --git a/dm/gfx/nvn/nvn_nobc_sparse.inc b/dm/gfx/nvn/nvn_nobc_sparse.inc
 new file mode 100644
-index 00000000..51326d9c
+index 000000000..51326d9c1
 --- /dev/null
 +++ b/dm/gfx/nvn/nvn_nobc_sparse.inc
 @@ -0,0 +1,123 @@
@@ -1415,25 +1465,27 @@ index 00000000..51326d9c
 +}
 +static void nobc_heap_made(uint64_t bytes) { if (no_bc()) atomic_fetch_add(&g_sparse_heap_bytes, bytes); }
 diff --git a/dm/gfx/nvn/nvn_obj.h b/dm/gfx/nvn/nvn_obj.h
-index bbd51e1e..4e998502 100644
+index b73167c2c..910915349 100644
 --- a/dm/gfx/nvn/nvn_obj.h
 +++ b/dm/gfx/nvn/nvn_obj.h
-@@ -347,6 +347,10 @@ uint64_t mtl_drawable_ns_take(void);   // Take and zero: cumulative ns spent wai
+@@ -350,7 +350,11 @@ uint64_t mtl_drawable_ns_take(void);   // Take and zero: cumulative ns spent wai
  void mtl_bw(uint64_t *load, uint64_t *store, uint64_t *full_rw_passes);   // Cumulative attachment load / store bytes, cumulative number of full load-store passes
- uint64_t mtl_udc_saved_bytes(void);                                      // Write-back bytes actually saved by DM_NVN_UNWRITTEN_DC
+ uint64_t mtl_udc_saved_bytes(void);                                      // Write-back bytes saved by DontCare on unwritten loaded attachments
  int mtl_has_window(void);
+-int mtl_fps_target(void);                                   // target frame rate 30 / 40 / 60 / 120 (the game itself asking for 30, 40 fps in 1/120 s ticks, 120 fps)
 +void mtl_mem_pressure_request(int tier, int reason);       // memory-pressure response (nvn_mtl.m): tier 1 / 2 and why (3 = the app's memory warning); trims at the next submission
 +void mtl_mem_pressure_tick(uint64_t frame);                 // every frame from the present thread: the headroom watermark every 30 frames
 +void mtl_fps_set(int v);                                   // frame-rate override: 0 = auto, 30 / 60 = pinned (DM_FPS sets the first value); any thread
 +int mtl_fps_user(void);                                    // the override now (0 / 30 / 60)
- int mtl_fps_target(void);                                   // target frame rate 30 / 40 / 60 / 120 (power-saving mode, DM_FPS, the game itself asking for 30, 40 fps in 1/120 s ticks, 120 fps)
++int mtl_fps_target(void);                                   // target frame rate 30 / 40 / 60 / 120 (power-saving mode, DM_FPS, the game itself asking for 30, 40 fps in 1/120 s ticks, 120 fps)
  int mtl_warm_wait(int timeout_ms);
  int mtl_link_active(void);
+ int mtl_link_wait_tick(int vsyncs, uint64_t timeout_ns);   // vsyncs = the game's present interval
 diff --git a/dm/gfx/nvn/nvn_owner.h b/dm/gfx/nvn/nvn_owner.h
-index bf3d5e56..d4d0e525 100644
+index b32792244..7ef91ee2c 100644
 --- a/dm/gfx/nvn/nvn_owner.h
 +++ b/dm/gfx/nvn/nvn_owner.h
-@@ -126,6 +126,11 @@ void own_alias_at_locked(const void *pool, int64_t off, void (^fn)(const alias_k
+@@ -136,6 +136,11 @@ void own_alias_at_locked(const void *pool, int64_t off, void (^fn)(const alias_k
  void own_alias_each_locked(void (^fn)(const alias_key *k, id o));
  typedef struct { uint32_t n, cap, cells; uint64_t evicted, taken, pool_entries, looks; } own_alias_stats;   // entries, capacity, index cells, evicted with pools / on takeover in total, serial entries that went with their pools, entries takeovers looked at
  own_alias_stats own_alias_stats_locked(void);
@@ -1442,22 +1494,22 @@ index bf3d5e56..d4d0e525 100644
 +uint32_t own_alias_evict_idle_locked(uint64_t idle_subs, uint64_t *bytes);   // no-BC fork, pressure trim: those with memory of their own not looked up for idle_subs submissions are retired
 +void own_ghost_limit_set_locked(unsigned limit);              // no-BC fork, pressure trim: the ghost table's limit (NGHOST normal)
 +unsigned own_ghost_enforce_locked(void (^each)(id o));        // no-BC fork: drop the least recently used entries, idle or not, down to the limit; each sees them first. → how many
- // The entries only the sharing table keeps: no live or finalized serial, view or pin holds their texture (entry_holds, tex_object_pinned). Bytes count each texture once
- // (allocatedSize, several keys can name one); writable_bytes is the part made to be drawn into or written by shaders, whose content the pool may not have; oldest_idle is the
- // longest any of them has gone without a lookup, in submissions (issue #2629: how much of a long session's memory growth they are). A walk: the memory report
+ // The entries only the sharing table keeps: no live or finalized serial, view or pin holds their texture (entry_holds, tex_object_pinned). Bytes count each backing once
+ // (buffer-backed views take 0 extra bytes, heap-placed textures count each unique MTLHeap once, standalone/sparse textures count allocatedSize once); writable_bytes is the part
+ // made to be drawn into or written by shaders, whose content the pool may not have; oldest_idle is the longest any of them has gone without a lookup, in submissions (issue #2629).
 diff --git a/dm/gfx/nvn/nvn_owner.m b/dm/gfx/nvn/nvn_owner.m
-index 59eb502b..76e88b2c 100644
+index a94aca714..56351a950 100644
 --- a/dm/gfx/nvn/nvn_owner.m
 +++ b/dm/gfx/nvn/nvn_owner.m
-@@ -69,6 +69,7 @@ static void pool_tex_del(uint64_t serial) {
+@@ -74,6 +74,7 @@ static void pool_tex_del(uint64_t serial) {
      if (!CFSetGetCount(set)) { nvn_hm_del(&g_pool_tex, &pk); CFRelease(set); }
  }
- static nvn_hmap g_ghost = {.klen = 8}; static uint64_t g_ghost_puts;
+ static nvn_hmap g_ghost = {.klen = 8}; static uint64_t g_ghost_puts; static _Atomic uint32_t g_ghost_n;
 +static unsigned g_ghost_limit = NGHOST;   // no-BC fork: how many entries the table keeps; NGHOST normally, lower while memory is short (mem_pressure_tick), when entries go whether idle or not (own_ghost_enforce_locked)
  typedef struct ghost_use { struct ghost_use *prev, *next; uint64_t serial, frame, sub; } ghost_use;   // a ghost entry's last use
  static nvn_hmap g_ghost_use = {.klen = 8};    // serial → its ghost_use: the same serials as g_ghost
  static ghost_use *g_ghost_lru, *g_ghost_mru;  // the list, least recently used first
-@@ -465,6 +466,18 @@ static void ghost_trim(unsigned budget) {
+@@ -499,6 +500,18 @@ static void ghost_trim(unsigned budget) {
      }
  }
  void own_ghost_trim(void) { pthread_mutex_lock(&g_smu); ghost_trim(GHOST_TRIM); pthread_mutex_unlock(&g_smu); }
@@ -1469,23 +1521,23 @@ index 59eb502b..76e88b2c 100644
 +    while (g_ghost.n > g_ghost_limit && g_ghost_lru) {
 +        uint64_t k = g_ghost_lru->serial;
 +        if (each) { id ev = hm_get_id(&g_ghost, &k); if (ev) each(ev); }
-+        ghost_del_locked(k); dropped++;
++        ghost_del_locked(k, 1); dropped++;
 +    }
 +    return dropped;
 +}
- const void *own_ghost_ref_locked(uint64_t k) { return g_ghost.n ? nvn_hm_get(&g_ghost, &k) : NULL; }
- void own_ghost_each_locked(void (^fn)(uint64_t serial, id o)) {
-     if (!g_ghost.n) return;
-@@ -495,7 +508,7 @@ static void tex_put_locked(uint64_t k, id o) {   // serials from 2^62 up are ext
+ int own_ghost_any(void) { return atomic_load_explicit(&g_ghost_n, memory_order_relaxed) != 0; }
+ int own_ghost_over_cap(void) { return atomic_load_explicit(&g_ghost_n, memory_order_relaxed) > NGHOST; }
+ void own_ghost_touch_batch(const uint64_t *serials, size_t n) {
+@@ -541,7 +554,7 @@ static void tex_put_locked(uint64_t k, id o) {   // serials from 2^62 up are ext
+     else if (m == &g_ghost) g_ghost_puts++;
      hm_put_id(m, &k, o); tex_pin *pin = nvn_hm_get(&g_tex_pins, &k); if (pin) tex_pin_set(pin, o); own_note(k);
      count_add(m == &g_by_serial ? &g_by_serial_held : &g_ghost_held, (__bridge void *)o, 1);
-     if (m == &g_ghost) ghost_name(k, (__bridge void *)o, 1);
--    if (m == &g_ghost) { ghost_used(k); ghost_trim(2); }   // two per put: idle entries drain faster than new ones come
-+    if (m == &g_ghost) { ghost_used(k); ghost_trim(2); if (g_ghost_limit < NGHOST) own_ghost_enforce_locked(NULL); }   // two per put: idle entries drain faster than new ones come; under pressure the limit holds whether or not they are idle (after the count: an entry it drops takes its count away)
+-    if (m == &g_ghost) { atomic_store_explicit(&g_ghost_n, g_ghost.n, memory_order_relaxed); ghost_name(k, (__bridge void *)o, 1); ghost_used(k); ghost_trim(2); }   // two per put: idle entries drain faster than new ones come
++    if (m == &g_ghost) { atomic_store_explicit(&g_ghost_n, g_ghost.n, memory_order_relaxed); ghost_name(k, (__bridge void *)o, 1); ghost_used(k); ghost_trim(2); if (g_ghost_limit < NGHOST) own_ghost_enforce_locked(NULL); }   // two per put: idle entries drain faster than new ones come; under pressure the limit holds whether or not they are idle
  }
  void tex_put(uint64_t k, id o) { pthread_mutex_lock(&g_smu); tex_put_locked(k, o); pthread_mutex_unlock(&g_smu); }
  
-@@ -870,6 +883,16 @@ void own_prog_pin(uint64_t serial) {
+@@ -965,6 +978,16 @@ void own_prog_pin(uint64_t serial) {
      os_unfair_lock_unlock(&g_prog_pin_lk);
  }
  
@@ -1501,10 +1553,10 @@ index 59eb502b..76e88b2c 100644
 +}
  own_alias_unheld own_alias_unheld_locked(void) {
      own_alias_unheld s = {0}; uint64_t now = own_hook_submission();
-     CFMutableSetRef sized = CFSetCreateMutable(NULL, 0, NULL);   // the textures counted
-@@ -890,6 +913,19 @@ own_alias_unheld own_alias_unheld_locked(void) {
-     }
-     CFRelease(sized); return s;
+     CFMutableSetRef sized = CFSetCreateMutable(NULL, 0, NULL);      // standalone/sparse textures counted
+@@ -1013,6 +1036,19 @@ own_alias_unheld own_alias_unheld_locked(void) {
+     CFRelease(sized); CFRelease(heaps); CFRelease(wr_heaps);
+     return s;
  }
 +// No-BC fork, the pressure trim's tier 1 / 2: shared textures nothing resolves to, with memory of their own, not looked up for idle_subs submissions, are retired. *bytes: their size
 +uint32_t own_alias_evict_idle_locked(uint64_t idle_subs, uint64_t *bytes) {
@@ -1524,7 +1576,7 @@ index 59eb502b..76e88b2c 100644
      const nvn_hmap *tables[] = {&g_by_serial, &g_ghost};
 diff --git a/dm/gfx/nvn/nvn_sparse_probe.h b/dm/gfx/nvn/nvn_sparse_probe.h
 new file mode 100644
-index 00000000..c41e3467
+index 000000000..c41e34677
 --- /dev/null
 +++ b/dm/gfx/nvn/nvn_sparse_probe.h
 @@ -0,0 +1,44 @@
@@ -1574,7 +1626,7 @@ index 00000000..c41e3467
 +} }
 diff --git a/dm/gfx/tests/t_bc7astc_hw.m b/dm/gfx/tests/t_bc7astc_hw.m
 new file mode 100644
-index 00000000..2bdacd51
+index 000000000..2bdacd51b
 --- /dev/null
 +++ b/dm/gfx/tests/t_bc7astc_hw.m
 @@ -0,0 +1,68 @@
@@ -1647,7 +1699,7 @@ index 00000000..2bdacd51
 +    return fail;
 +} }
 diff --git a/dm/gfx/tex/README.md b/dm/gfx/tex/README.md
-index 1968759d..21ffe12d 100644
+index 1968759df..21ffe12d4 100644
 --- a/dm/gfx/tex/README.md
 +++ b/dm/gfx/tex/README.md
 @@ -15,13 +15,23 @@ Block linear is how the Tegra X1 GPU stores textures: the data is not one row af
@@ -1678,7 +1730,7 @@ index 1968759d..21ffe12d 100644
  
 diff --git a/dm/gfx/tex/bc2astc_body.inc b/dm/gfx/tex/bc2astc_body.inc
 new file mode 100644
-index 00000000..ac6bf4f1
+index 000000000..ac6bf4f15
 --- /dev/null
 +++ b/dm/gfx/tex/bc2astc_body.inc
 @@ -0,0 +1,244 @@
@@ -1928,7 +1980,7 @@ index 00000000..ac6bf4f1
 +)
 diff --git a/dm/gfx/tex/bc2astc_core.h b/dm/gfx/tex/bc2astc_core.h
 new file mode 100644
-index 00000000..6b2d0b6a
+index 000000000..6b2d0b6a5
 --- /dev/null
 +++ b/dm/gfx/tex/bc2astc_core.h
 @@ -0,0 +1,14 @@
@@ -1948,7 +2000,7 @@ index 00000000..6b2d0b6a
 +#undef BCA_BODY
 diff --git a/dm/gfx/tex/bc2astc_msl.h b/dm/gfx/tex/bc2astc_msl.h
 new file mode 100644
-index 00000000..2e3d802d
+index 000000000..2e3d802de
 --- /dev/null
 +++ b/dm/gfx/tex/bc2astc_msl.h
 @@ -0,0 +1,19 @@
@@ -1973,7 +2025,7 @@ index 00000000..2e3d802d
 +#undef BCA_BODY
 diff --git a/dm/gfx/tex/nvn_bc2astc.c b/dm/gfx/tex/nvn_bc2astc.c
 new file mode 100644
-index 00000000..b63fcaff
+index 000000000..b63fcafff
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_bc2astc.c
 @@ -0,0 +1,36 @@
@@ -2015,7 +2067,7 @@ index 00000000..b63fcaff
 +}
 diff --git a/dm/gfx/tex/nvn_bc2astc.h b/dm/gfx/tex/nvn_bc2astc.h
 new file mode 100644
-index 00000000..b9c482f5
+index 000000000..b9c482f5f
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_bc2astc.h
 @@ -0,0 +1,19 @@
@@ -2040,7 +2092,7 @@ index 00000000..b9c482f5
 +void nvn_bc7astc(const uint8_t *src, size_t pitch, uint32_t w, uint32_t h, uint8_t *dst, size_t dpitch);
 diff --git a/dm/gfx/tex/nvn_bc7astc.c b/dm/gfx/tex/nvn_bc7astc.c
 new file mode 100644
-index 00000000..ec6abf10
+index 000000000..ec6abf10d
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_bc7astc.c
 @@ -0,0 +1,153 @@
@@ -2199,7 +2251,7 @@ index 00000000..ec6abf10
 +}
 diff --git a/dm/gfx/tex/nvn_bcdec.c b/dm/gfx/tex/nvn_bcdec.c
 new file mode 100644
-index 00000000..6f1cb091
+index 000000000..6f1cb0919
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_bcdec.c
 @@ -0,0 +1,56 @@
@@ -2261,7 +2313,7 @@ index 00000000..6f1cb091
 +}
 diff --git a/dm/gfx/tex/nvn_bcdec.h b/dm/gfx/tex/nvn_bcdec.h
 new file mode 100644
-index 00000000..2b44888e
+index 000000000..2b44888e5
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_bcdec.h
 @@ -0,0 +1,10 @@
@@ -2277,7 +2329,7 @@ index 00000000..2b44888e
 +int nvn_bc_decode(uint32_t nvn_fmt, const uint8_t *src, size_t pitch, uint32_t w, uint32_t h, uint8_t *dst, size_t dpitch);
 diff --git a/dm/gfx/tex/nvn_texkey.h b/dm/gfx/tex/nvn_texkey.h
 new file mode 100644
-index 00000000..394a5a36
+index 000000000..394a5a360
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_texkey.h
 @@ -0,0 +1,13 @@
@@ -2295,20 +2347,20 @@ index 00000000..394a5a36
 +    return x;
 +}
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index 0a62273a..88b2e83b 100644
+index 78d798d3b..a93784c2f 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -116,7 +116,7 @@ typedef struct {
-     uint64_t text_end, ro_off, data_off, key_page_off, key_page_size;   // From the rewriter fixups header
-     uint64_t ue_malloc_vt;     // Unreal's FMallocBinned3 vtable, found by the rewriter (patch_nso.py, ue_malloc.py; hle_uemalloc.c); 0 = none
-     unsigned ue_malloc_slot;   // the slot of its name getter, which names the slot layout
+@@ -119,7 +119,7 @@ typedef struct {
+     uint64_t ue_malloc_obj;    // UE3's static GMalloc object in main's bss (ue_malloc.py find_ue3); 0 = UE4/5 Binned3 (OBS_UE_MALLOC) or none
+     uint64_t ue_malloc_cut;    // UE3 GMalloc constructor skip cut offset and instruction word checked before installing
+     uint32_t ue_malloc_cut_insn;
 -    struct { char name[32]; uint64_t off; } ue_cvar[8];   // Unreal console variables found by their registered names (patch_nso.py, ue_cvar.py; UE_CVAR:<name>): each one's TAutoConsoleVariable
 +    struct { char name[48]; uint64_t off; } ue_cvar[12];   // Unreal console variables found by their registered names (patch_nso.py, ue_cvar.py; UE_CVAR:<name>): each one's TAutoConsoleVariable
      int n_ue_cvar;
      uint64_t fps_target_ptr;   // target rate at [main + fps_target_ptr] + fps_target_field (fps_target.py); 0 = none
      uint64_t lanoire_render_skip;   // native render-skip flag; the target field then holds L.A. Noire's clock in ticks/s
 diff --git a/dm/host/hle_uecvar.c b/dm/host/hle_uecvar.c
-index e575d5f1..ca240293 100644
+index e575d5f1a..ca240293c 100644
 --- a/dm/host/hle_uecvar.c
 +++ b/dm/host/hle_uecvar.c
 @@ -18,17 +18,17 @@ uint64_t dm_ue_cvar(const char *name) {
@@ -2419,7 +2471,7 @@ index e575d5f1..ca240293 100644
 +void dm_ue_cvar_tick(void) { ue_pool_tick(); ue_render_scale_tick(); ue_mip_bias_tick(); }
 +
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 2422aca5..b4c9828e 100644
+index 7dd94146f..188fd54eb 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -20,8 +20,16 @@ int dm_pad_scale(void);   // 80, 100 or 120 (percent)
@@ -2440,10 +2492,10 @@ index 2422aca5..b4c9828e 100644
  bool dm_setting_live(const char *env, const char *value);   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
  #ifdef __cplusplus
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index c63b599c..b9bb710d 100644
+index 0855e0170..22517081c 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -209,10 +209,11 @@ static void phone_motion_start(UIView *body) {
+@@ -210,10 +210,11 @@ static void phone_motion_start(UIView *body) {
      K_CLICK_X = 102, K_CLICK_R = 17;                // L3 / R3: centre from the outer edge (level with ZL / ZR), radius
  static const NSTimeInterval K_MENU_SHOWN = 3;       // seconds at full opacity before dimming / auto-hiding
  static const CGFloat K_MENU_IDLE_ALPHA = 0.25;      // idle opacity in Dimmed mode
@@ -2456,7 +2508,7 @@ index c63b599c..b9bb710d 100644
  static NSString *const k_swap_face_key = @"DmPadSwapFace";   // NSUserDefaults: YES swaps A/B and X/Y on the touch diamond
  static NSString *const k_show_key = @"DmPadShow";            // NSUserDefaults: 4 ints [ls, dpad, rs, l3r3], 1 = shown (default), 0 = hidden
  static NSString *const k_scale_key = @"DmPadScale";          // NSUserDefaults: 80, 100 (absent), or 120 (percent)
-@@ -252,6 +253,10 @@ @implementation DmGamepad {
+@@ -253,6 +254,10 @@ @implementation DmGamepad {
      uint64_t _faceBits, _dpadBits, _btnBits;
      NSMapTable<UITouch *, NSNumber *> *_faceOf;    // which keys each touch on the diamond currently holds
      CAShapeLayer *_key[B_N]; CATextLayer *_label[B_N];   // one layer per key
@@ -2467,7 +2519,7 @@ index c63b599c..b9bb710d 100644
      CAShapeLayer *_ring, *_knob;                   // the left stick (the right one is not drawn)
      DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
      DmMenuMode _menuMode;                          // DM_MENU_BUTTON: dim (25% idle), fade (0% until touch), off (hidden)
-@@ -278,10 +283,33 @@ @implementation DmGamepad {
+@@ -280,10 +285,33 @@ @implementation DmGamepad {
  }
  
  static UIColor *k_idle, *k_on, *k_line, *k_ringFill, *k_text, *k_textOn;
@@ -2501,7 +2553,7 @@ index c63b599c..b9bb710d 100644
      [parent addSublayer:l]; return l;
  }
  static CATextLayer *label(CALayer *parent, NSString *s) {
-@@ -306,6 +334,43 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
+@@ -308,6 +336,43 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      *out = CGPointMake(x, y);
      return YES;
  }
@@ -2545,7 +2597,7 @@ index c63b599c..b9bb710d 100644
  
  - (instancetype)initWithFrame:(CGRect)f {
      if ((self = [super initWithFrame:f])) {
-@@ -321,11 +386,23 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -323,11 +388,23 @@ - (instancetype)initWithFrame:(CGRect)f {
          }
          _owner = [NSMapTable strongToStrongObjectsMapTable]; _faceOf = [NSMapTable strongToStrongObjectsMapTable];
          _textEditing = [NSHashTable weakObjectsHashTable];
@@ -2569,7 +2621,7 @@ index c63b599c..b9bb710d 100644
          });
          _controls = [CALayer layer]; [self.layer addSublayer:_controls];
          _ring = shape(_controls); _ring.fillColor = k_ringFill.CGColor;
-@@ -336,6 +413,10 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -338,6 +415,10 @@ - (instancetype)initWithFrame:(CGRect)f {
          for (int b = 0; b < B_N; b++) {
              _key[b] = shape(_controls);
              if (names[b]) _label[b] = label(_key[b], names[b]);   // the D-pad arms carry no label
@@ -2580,7 +2632,7 @@ index c63b599c..b9bb710d 100644
          }
          _menu = [DmMenuButton buttonWithType:UIButtonTypeCustom];
          _menu.backgroundColor = k_idle; _menu.layer.borderColor = k_line.CGColor; _menu.layer.borderWidth = 1.5;
-@@ -350,6 +431,16 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -352,6 +433,16 @@ - (instancetype)initWithFrame:(CGRect)f {
              _menuMoved = YES;
          }
          [self loadCustomPrefs];
@@ -2597,7 +2649,7 @@ index c63b599c..b9bb710d 100644
          _menu.menu = CFBridgingRelease(dm_game_menu()); _menu.showsMenuAsPrimaryAction = YES;
          UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragMenu:)];
          pan.maximumNumberOfTouches = 1;
-@@ -361,9 +452,18 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -363,9 +454,18 @@ - (instancetype)initWithFrame:(CGRect)f {
          const char *menuMode = getenv("DM_MENU_BUTTON");
          if (menuMode && !strcmp(menuMode, "off")) _menuMode = DmMenuModeOff;
          else if (menuMode && !strcmp(menuMode, "fade")) _menuMode = DmMenuModeFade;
@@ -2618,7 +2670,7 @@ index c63b599c..b9bb710d 100644
          NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
          int l = saved ? (int)saved.integerValue : DM_GAME_PAD_LAYOUT;
          _tap = l == 2 && dm_opmode() == 0;   // Tap only in handheld mode (env.txt's DM_OPMODE may have changed it)
-@@ -403,8 +503,18 @@ - (BOOL)customOffered { return !_padOff && !_tap; }
+@@ -405,8 +505,18 @@ - (BOOL)customOffered { return !_padOff && !_tap; }
  - (BOOL)swapFace { return _swapFace; }
  - (int)padScale { return _padScale; }
  - (int)padOpacity { return _padOpacity; }
@@ -2638,7 +2690,7 @@ index c63b599c..b9bb710d 100644
      for (int c = 0; c < P_N; c++) if (_hidden[c]) return YES;
      return NO;
  }
-@@ -413,6 +523,8 @@ - (void)loadCustomPrefs {
+@@ -415,6 +525,8 @@ - (void)loadCustomPrefs {
      NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
      id swap = [d objectForKey:k_swap_face_key];
      if ([swap isKindOfClass:NSNumber.class]) _swapFace = [swap boolValue];
@@ -2647,7 +2699,7 @@ index c63b599c..b9bb710d 100644
      id sc = [d objectForKey:k_scale_key];
      int sci = 0;
      if (isExactInt(sc, &sci) && validScale(sci)) _padScale = sci;
-@@ -441,18 +553,22 @@ - (void)saveShowPrefs {
+@@ -443,18 +555,22 @@ - (void)saveShowPrefs {
  }
  - (void)applyOpacity {   // scale each leaf layer's colors directly so _controls.opacity stays 1 (no full-screen off-screen compositing pass)
      CGFloat op = _padOpacity / 100.0;
@@ -2676,7 +2728,7 @@ index c63b599c..b9bb710d 100644
      [CATransaction commit];
      [self refresh];
  }
-@@ -499,9 +615,10 @@ - (void)resetCustomPrefs {
+@@ -501,9 +617,10 @@ - (void)resetCustomPrefs {
      _swapFace = NO;
      memset(_hidden, 0, sizeof _hidden);
      _padScale = 100; _padOpacity = 100;
@@ -2688,7 +2740,7 @@ index c63b599c..b9bb710d 100644
      }
      [self applyOpacity]; [self applyLayout]; [self setNeedsLayout];
  }
-@@ -509,6 +626,7 @@ - (void)applyLayout {   // show / hide controls for Tap mode and per-control tog
+@@ -511,6 +628,7 @@ - (void)applyLayout {   // show / hide controls for Tap mode and per-control tog
      [CATransaction begin]; [CATransaction setDisableActions:YES];
      for (int b = 0; b < B_N; b++) _key[b].hidden = _tap || (b >= B_LEFT ? !self.dpadOn : (isClick(b) && !self.stickClicksOn));
      _ring.hidden = _knob.hidden = _tap || !self.leftStickOn;
@@ -2696,7 +2748,7 @@ index c63b599c..b9bb710d 100644
      [CATransaction commit];
  }
  - (BOOL)tapMode { return _tap; }
-@@ -534,9 +652,18 @@ - (void)showMenu {
+@@ -536,9 +654,18 @@ - (void)showMenu {
                                          animations:^{ self->_menu.alpha = 1; } completion:nil];
      if (!_menuIsOpen && !_menuDragging) [self performSelector:@selector(fadeMenu) withObject:nil afterDelay:K_MENU_SHOWN];
  }
@@ -2716,7 +2768,7 @@ index c63b599c..b9bb710d 100644
      [UIView animateWithDuration:0.4 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
                       animations:^{ self->_menu.alpha = target; } completion:nil];
  }
-@@ -569,13 +696,24 @@ - (CGPoint)portraitThumbCenter:(BOOL)right {
+@@ -571,13 +698,24 @@ - (CGPoint)portraitThumbCenter:(BOOL)right {
  }
  - (CGPoint)faceCenter { CGRect s = self.corner; CGFloat u = self.u;
      if (self.portraitControls) return [self portraitThumbCenter:YES];
@@ -2745,7 +2797,7 @@ index c63b599c..b9bb710d 100644
      switch (b) { case B_A: return CGPointMake(c.x + g, c.y); case B_B: return CGPointMake(c.x, c.y + g); case B_X: return CGPointMake(c.x, c.y - g); default: return CGPointMake(c.x - g, c.y); } }
  - (CGPoint)stickHome {
      if (self.portraitControls) {
-@@ -584,10 +722,10 @@ - (CGPoint)stickHome {
+@@ -586,10 +724,10 @@ - (CGPoint)stickHome {
          return p;
      }
      CGRect s = self.corner;
@@ -2758,7 +2810,7 @@ index c63b599c..b9bb710d 100644
  - (BOOL)inRightArea:(CGPoint)p { CGRect b = _layout.controls; return p.x >= CGRectGetMaxX(b) - b.size.width * K_RSWIPE; }
  - (CGPoint)dpadCenter {
      if (self.portraitControls) {
-@@ -597,19 +735,32 @@ - (CGPoint)dpadCenter {
+@@ -599,19 +737,32 @@ - (CGPoint)dpadCenter {
      }
      if (!self.leftStickOn) return self.stickHome;   // D-pad-only: sit in the bottom-left thumb corner
      CGRect s = self.corner; CGFloat u = self.u;
@@ -2798,7 +2850,7 @@ index c63b599c..b9bb710d 100644
      return CGRectMake(c.x - w / 2, c.y - h / 2, w, h); }
  - (CGPoint)defaultMenuCenter { CGRect s = self.safe; return CGPointMake(CGRectGetMidX(s), CGRectGetMinY(s) + MAX(K_PILL_Y * self.u, _layout.separated ? 14 : 0)); }
  - (CGFloat)menuHitRadius { return MAX(K_MENU_R * self.u * 1.6, 22); }
-@@ -632,12 +783,12 @@ - (BOOL)menuPositionLeavesControlsFree:(CGPoint)p {   // keep the gear's hit are
+@@ -634,12 +785,12 @@ - (BOOL)menuPositionLeavesControlsFree:(CGPoint)p {   // keep the gear's hit are
      if (self.leftStickOn && dist(p, self.stickHome) <= [self stickR:0] + hr) return NO;
      if (self.dpadOn && dist(p, self.dpadCenter) <= self.dpadR + hr) return NO;
      if (dist(p, self.faceCenter) <= self.faceGap + mr) return NO;
@@ -2813,7 +2865,7 @@ index c63b599c..b9bb710d 100644
          else { if (rectDist(p, [self pillRect:b]) <= mr + 4 * u) return NO; }
      }
      return YES;
-@@ -685,7 +836,7 @@ - (void)dragMenu:(UIPanGestureRecognizer *)pan {
+@@ -687,7 +838,7 @@ - (void)dragMenu:(UIPanGestureRecognizer *)pan {
  - (CGFloat)buttonDistance:(int)b point:(CGPoint)p {
      CGFloat u = self.u;
      if (isDrop(b)) return dist(p, [self dropCenter:b]) / MAX([self dropR:b] * 1.35, _layout.separated ? 22 : 0);
@@ -2822,7 +2874,7 @@ index c63b599c..b9bb710d 100644
      CGRect r = CGRectInset([self pillRect:b], -8 * u, -8 * u);
      if (!_layout.separated && !CGRectContainsPoint(r, p)) return CGFLOAT_MAX;
      CGFloat w = MAX(r.size.width, _layout.separated ? 28 : 0), h = MAX(r.size.height, _layout.separated ? 28 : 0);
-@@ -713,7 +864,7 @@ - (BOOL)menuTakes:(CGPoint)p {   // the menu button takes a touch in its hit cir
+@@ -715,7 +866,7 @@ - (BOOL)menuTakes:(CGPoint)p {   // the menu button takes a touch in its hit cir
  }
  - (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count)
      uint64_t m = 0; CGFloat r = self.faceHitR;
@@ -2831,7 +2883,7 @@ index c63b599c..b9bb710d 100644
      return m;
  }
  - (uint64_t)dpadAt:(CGPoint)p {   // 8 directions: 45° each, diagonals press two keys; a small centre circle counts as none
-@@ -767,6 +918,12 @@ - (void)recompute {
+@@ -769,6 +920,12 @@ - (void)recompute {
  - (void)pushGame {
      CGRect b = _layout.game;
      if (b.size.width <= 0 || b.size.height <= 0) { dm_touch_set(NULL, 0); return; }
@@ -2844,7 +2896,7 @@ index c63b599c..b9bb710d 100644
      dm_touch t[16]; int n = 0;
      for (int i = 0; i < 16; i++) if (_game[i]) {
          CGPoint p = dm_game_touch_point(b, [_game[i] locationInView:self]);
-@@ -786,7 +943,7 @@ - (BOOL)controlAt:(CGPoint)p {
+@@ -788,7 +945,7 @@ - (BOOL)controlAt:(CGPoint)p {
      if (_padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return NO;
      if (_tap) return NO;
      if ([self btnAt:p] >= 0) return YES;
@@ -2853,7 +2905,7 @@ index c63b599c..b9bb710d 100644
      if (self.dpadOn && dist(p, self.dpadCenter) / MAX(self.dpadR * K_DPAD_GRAB, _layout.separated ? 22 : 0) < 1) return YES;
      if (self.leftStickOn && !_stick[0] && dist(p, self.stickHome) / MAX([self stickR:0] * K_STICK_GRAB, _layout.separated ? 22 : 0) < 1) return YES;
      return self.rightStickOn && !_stick[1] && [self inRightArea:p];
-@@ -797,11 +954,84 @@ - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+@@ -799,15 +956,88 @@ - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
          if (_menu.alpha == 0) _menuRevealedAt = e.timestamp;
          [self showMenu];
      }
@@ -2932,15 +2984,19 @@ index c63b599c..b9bb710d 100644
 +    [self editHighlight]; [self applyLayout]; [self setNeedsLayout];
 +    LOG("front end: touch controls saved");
  }
+ static BOOL isDirectScreenTouch(UITouch *t) {
+     if (![t respondsToSelector:@selector(type)]) return YES;
+     return t.type != UITouchTypeIndirect && t.type != UITouchTypeIndirectPointer;
+ }
  - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
 +    if (_editing) { [self editTouches:e phase:0]; return; }
      BOOL game = NO;
 -    if (_menuMode == DmMenuModeFade) [self showMenu];
 +    if (_menuMode == DmMenuModeFade || _menuMode == DmMenuModeHidden) [self showMenu];
-     for (UITouch *t in ts) {
-         if (_padOff) { game |= [self gameBegin:t]; continue; }
-         CGPoint p = [t locationInView:self];
-@@ -811,7 +1041,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+     if (_kbHidden && !_padConnected) {
+         for (UITouch *t in ts) {
+             if (isDirectScreenTouch(t)) {
+@@ -826,7 +1056,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
          if (_tap) { game |= [self gameBegin:t]; continue; }
          // diamond, D-pad, left stick: take the one with the smallest distance / grab radius, if it is <= 1
          CGFloat best = 1; int kind = C_NONE, idx = 0;
@@ -2949,7 +3005,7 @@ index c63b599c..b9bb710d 100644
          if (self.dpadOn) { CGFloat d = dist(p, self.dpadCenter) / MAX(self.dpadR * K_DPAD_GRAB, _layout.separated ? 22 : 0); if (d < best) { best = d; kind = C_DPAD; } }
          if (self.leftStickOn && !_stick[0]) { CGFloat s = dist(p, self.stickHome) / MAX([self stickR:0] * K_STICK_GRAB, _layout.separated ? 22 : 0); if (s < best) { best = s; kind = C_STICK; } }
          if (kind == C_NONE && self.rightStickOn && !_stick[1] && [self inRightArea:p]) { kind = C_STICK; idx = 1; _rCentre = p; }   // the right stick: centred where the touch lands
-@@ -824,6 +1054,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+@@ -839,6 +1069,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
      [self recompute];
  }
  - (void)touchesMoved:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
@@ -2957,7 +3013,7 @@ index c63b599c..b9bb710d 100644
      BOOL game = NO;
      for (UITouch *t in ts) {
          uint64_t v = [_owner objectForKey:t].unsignedLongLongValue; int c = (int)(v & 0xff); CGPoint p = [t locationInView:self];
-@@ -846,8 +1077,8 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
+@@ -861,8 +1092,8 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
      if (game) [self pushGame];
      [self recompute];
  }
@@ -2968,7 +3024,7 @@ index c63b599c..b9bb710d 100644
  - (void)reset { [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0] = _stick[1] = nil; for (int i = 0; i < 16; i++) _game[i] = nil; [self pushGame]; [self recompute]; }
  
  // ---- Shapes ----
-@@ -872,6 +1103,103 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
+@@ -887,6 +1118,103 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
      CGPathCloseSubpath(p); return p;
  }
  static void setPath(CAShapeLayer *l, CGPathRef p) { l.path = p; l.shadowPath = p; CGPathRelease(p); }
@@ -3072,7 +3128,7 @@ index c63b599c..b9bb710d 100644
  static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
      CTFontRef f = CTFontCreateUIFontForLanguage(kCTFontUIFontEmphasizedSystem, fs, NULL);
      t.font = f; t.fontSize = fs;
-@@ -896,7 +1224,7 @@ - (void)layoutSubviews {
+@@ -911,7 +1239,7 @@ - (void)layoutSubviews {
              BOOL right = b == B_ZR || b == B_R; CGPoint c = [self dropCenter:b];
              setPath(_key[b], dropPath(c, [self dropR:b], right ? -M_PI_4 : -3 * M_PI_4, 4 * u)); placeLabel(_label[b], c, 16 * u);   // tip toward the near top corner
          } else if (isClick(b)) {
@@ -3081,7 +3137,7 @@ index c63b599c..b9bb710d 100644
          } else {
              CGRect rc = [self pillRect:b];
              setPath(_key[b], CGPathCreateWithRoundedRect(rc, rc.size.height / 2, rc.size.height / 2, NULL)); placeLabel(_label[b], CGPointMake(CGRectGetMidX(rc), CGRectGetMidY(rc)), 18 * u);
-@@ -905,6 +1233,14 @@ - (void)layoutSubviews {
+@@ -920,6 +1248,14 @@ - (void)layoutSubviews {
      static const struct { int b; CGFloat angle; } arms[] = {{B_UP, 0}, {B_RIGHT, M_PI_2}, {B_DOWN, M_PI}, {B_LEFT, -M_PI_2}};   // the same arm in 90° steps
      CGFloat dScale = self.dpadR / K_DPAD_R;   // matches u beside the left stick; scales arms proportionally when expanded to K_STICK_R
      for (int i = 0; i < 4; i++) setPath(_key[arms[i].b], armPath(self.dpadCenter, self.dpadR, K_ARM_W * dScale, K_ARM_IN * dScale, arms[i].angle, 6 * dScale));
@@ -3096,7 +3152,7 @@ index c63b599c..b9bb710d 100644
      CGFloat mr = K_MENU_R * u; CGPoint mc = self.menuCenter;
      if (_menuDragging) {
          CGRect area = self.menuTravelArea;
-@@ -916,21 +1252,77 @@ - (void)layoutSubviews {
+@@ -931,21 +1267,77 @@ - (void)layoutSubviews {
      _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
      [_menu setImage:[UIImage systemImageNamed:@"gearshape.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 * u weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
      setPath(_ring, circlePath(self.stickHome, [self stickR:0]));
@@ -3176,7 +3232,7 @@ index c63b599c..b9bb710d 100644
      [CATransaction commit];
  }
  
-@@ -1412,8 +1804,16 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+@@ -1435,8 +1827,16 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
  void dm_pad_scale_set(int pct) { [g_view setPadScale:pct]; }
  int dm_pad_opacity(void) { return g_view ? [g_view padOpacity] : 100; }
  void dm_pad_opacity_set(int pct) { [g_view setPadOpacity:pct]; }
@@ -3194,7 +3250,7 @@ index c63b599c..b9bb710d 100644
      dispatch_async(dispatch_get_main_queue(), ^{
          for (GCController *c in GCController.controllers) dm_motion_rearm(c);
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index b15849e3..5c7a0eb3 100644
+index b15849e39..5c7a0eb3e 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -71,7 +71,8 @@ private func gameMenuItems() -> [UIMenuElement] {
@@ -3242,7 +3298,7 @@ index b15849e3..5c7a0eb3 100644
      ]
      if dm_pad_custom_changed() {
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 513914b3..c9797b49 100644
+index 513914b39..c9797b490 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
 @@ -63,6 +63,7 @@ private struct LauncherView: View {
@@ -3450,10 +3506,10 @@ index 513914b3..c9797b49 100644
 +}
 diff --git a/dm/ios/Sources/LauncherPersona.swift b/dm/ios/Sources/LauncherPersona.swift
 new file mode 100644
-index 00000000..cdac9ab4
+index 000000000..7929add9c
 --- /dev/null
 +++ b/dm/ios/Sources/LauncherPersona.swift
-@@ -0,0 +1,598 @@
+@@ -0,0 +1,626 @@
 +// A themed launcher for Persona 3 Reload (Launcher.swift LauncherView draws it when the app has dm/launcher_theme.txt saying "persona"; build_ipa.sh copies that file and
 +// dm/launcher_bg.jpg from the game profile). Same settings, saves and Play as the plain launcher; only the look differs. The picture fills the screen with blue shards drifting up
 +// through it; on the left, over the sky, the game's name, START and the basic settings as a column of slanted menu bars (a tap selects a bar and steps its setting, the selected
@@ -3482,7 +3538,7 @@ index 00000000..cdac9ab4
 +
 +    /// Notes for settings whose list row has none
 +    static let notes: [String: String] = [
-+        "DM_FPS_TARGET": "30 draws and shows 30 frames a second: the coolest. 30 + Frame Gen draws 30 and shows 60 by making one between each two: smooth for less heat, a little more input delay. 60 draws 60: the smoothest and the warmest.",
++        "DM_FPS_TARGET": "30 draws and shows 30 frames a second: the coolest. 30 + Frame Gen draws 30 and shows 60 by making one between each two: smooth for less heat, a little more input delay. 40 draws 40, each shown for three refreshes of the 120 Hz screen: even and smoother than 30, for less heat than 60. 60 draws 60: the smoothest and the warmest.",
 +        "DM_FRAMEGEN": "Draws 30 frames and shows 60 by making one between each two. Smooth motion for less heat; a little more input delay.",
 +        "DM_RENDER_SCALE": "The size of the 3D picture before it reaches the screen. Lower is lighter on the GPU and softer to look at.",
 +        "DM_OPMODE": "Docked draws the console's TV picture, sharper and heavier. Handheld draws fewer pixels and runs cooler.",
@@ -3744,6 +3800,7 @@ index 00000000..cdac9ab4
 +            calendar.frame(width: 220, alignment: .trailing).offset(x: 614, y: 20)
 +            note.frame(width: 330).offset(x: 504, y: 300)
 +            github.frame(width: 330, alignment: .trailing).offset(x: 504, y: 268)
++            preset.offset(x: 504, y: 268)
 +        }
 +    }
 +
@@ -3812,6 +3869,33 @@ index 00000000..cdac9ab4
 +            }
 +            .shadow(color: Persona.navy.opacity(0.9), radius: 3)
 +        }
++    }
++
++    /// One tap: the settings tuned for the iPhone 17 Pro (iPhone18,x: A19 Pro, 12 GB): docked, 60 fps without frame generation, the full render scale, 1080p out, a 1000 MB texture pool
++    /// and full texture detail. A setting this build does not offer, or one an env file fixes, is left alone
++    private static let a19Preset: [(String, String)] = [("DM_OPMODE", "1"), ("DM_FPS_TARGET", "60"), ("DM_FRAMEGEN", "0"), ("DM_RENDER_SCALE", "1.0"),
++                                                         ("DM_DISPLAY_RES", "1080"), ("DM_UE_TEXTURE_POOL", "1000"), ("DM_UE_MIP_BIAS", "0")]
++    private var a19On: Bool {
++        Self.a19Preset.allSatisfy { e, v in m.requiemSetting(e).map { m.requiemLocked($0) || (m.values[e] ?? $0.def) == v } ?? true }
++    }
++    private func applyA19() {
++        for (e, v) in Self.a19Preset { if let s = m.requiemSetting(e), !m.requiemLocked(s) { m.values[e] = v } }
++        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
++    }
++    private var preset: some View {
++        let on = a19On
++        return Button(action: applyA19) {
++            HStack(spacing: 6) {
++                Image(systemName: on ? "checkmark" : "iphone.gen3").font(.system(size: 10, weight: .bold))
++                Text("IPHONE 17 PRO MODE").font(Persona.heavy(13)).tracking(1.2)
++            }
++            .foregroundStyle(on ? Persona.navy : Persona.ice)
++            .padding(.horizontal, 14).frame(height: 22)
++            .background(PersonaSlant(lean: 8).fill(on ? Persona.cyan : Persona.armband.opacity(0.85)))
++            .contentShape(Rectangle())
++        }
++        .buttonStyle(.plain)
++        .accessibilityLabel(on ? "iPhone 17 Pro mode is on" : "Use iPhone 17 Pro mode: docked, 60 frames a second")
 +    }
 +
 +    /// Above the note: the port's GitHub page, for source, updates and issue reports
@@ -4054,7 +4138,7 @@ index 00000000..cdac9ab4
 +}
 diff --git a/dm/ios/Sources/LauncherRequiem.swift b/dm/ios/Sources/LauncherRequiem.swift
 new file mode 100644
-index 00000000..ea18b790
+index 000000000..ea18b7904
 --- /dev/null
 +++ b/dm/ios/Sources/LauncherRequiem.swift
 @@ -0,0 +1,427 @@
@@ -4486,10 +4570,10 @@ index 00000000..ea18b790
 +    }
 +}
 diff --git a/dm/ios/Sources/LauncherSettings.swift b/dm/ios/Sources/LauncherSettings.swift
-index 0fd10736..5825869d 100644
+index b005614f8..5fc79f924 100644
 --- a/dm/ios/Sources/LauncherSettings.swift
 +++ b/dm/ios/Sources/LauncherSettings.swift
-@@ -183,6 +183,10 @@ final class LauncherModel: ObservableObject {
+@@ -208,6 +208,10 @@ final class LauncherModel: ObservableObject {
          for s in settings {
              let v = values[s.env] ?? s.def
              if fixed.contains(s.env) { fputs("launcher: \(s.env) kept at \(v) (\(fromLaunch.contains(s.env) ? "launch environment" : "env file"))\n", stderr); continue }
@@ -4501,7 +4585,7 @@ index 0fd10736..5825869d 100644
              setenv(s.env, v, 1)
              let tag = s.isDefault(v) ? "" : (persist ? " (changed)" : " (saved choice)")
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 13f818ef..f2769ad6 100644
+index ae3e48836..9c1e49f86 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -81,6 +81,7 @@ - (void)layoutSubviews {   // render at the pixels of the screen the view is on
@@ -4512,7 +4596,7 @@ index 13f818ef..f2769ad6 100644
  @interface DmRootView : UIView
  @end
  @implementation DmRootView
-@@ -246,6 +247,11 @@ - (void)viewDidLayoutSubviews {
+@@ -236,6 +237,11 @@ - (void)viewDidLayoutSubviews {
      DmLayout layout = onTV ? dm_layout_pad_only(b) : dm_layout(b, gameInsets, self.partiallyOpen, division, g_picture_aspect);
      if (!onTV && self.customPicture)
          layout = dm_layout_custom_picture(layout, b, self.pictureScale, self.pictureX, self.pictureY);
@@ -4524,7 +4608,7 @@ index 13f818ef..f2769ad6 100644
      if (!onTV) self.game.frame = layout.game;
      layout.topSafeOnly = duoPortrait;
      NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : layout.customPicture ? @"overlay, Custom" : @"overlay",
-@@ -409,6 +415,7 @@ - (void)sceneDidDisconnect:(UIScene *)s { if (g_tv == self.window) tv_detach();
+@@ -399,6 +405,7 @@ - (void)sceneDidDisconnect:(UIScene *)s { if (g_tv == self.window) tv_detach();
  
  // Thermal state and screen brightness for the power and present rows every 300 frames (hle_nvn.c; its weak defaults return -1 on the Mac). thermalState: 0 nominal, 1 fair, 2 serious, 3 critical.
  // Brightness is read on the main thread at start and on each change; every change of the thermal state and of Low Power Mode (which lowers the CPU clock) is logged with the time since launch
@@ -4532,7 +4616,7 @@ index 13f818ef..f2769ad6 100644
  static _Atomic double g_brightness = -1;
  int dm_thermal_now(void) { return (int)NSProcessInfo.processInfo.thermalState; }
  int dm_low_power_now(void) { return NSProcessInfo.processInfo.lowPowerModeEnabled; }   // the frame step does not probe in it (hle_nvn.c fstep_cpu_slowed)
-@@ -420,6 +427,8 @@ static void front_ios_power_watch(void) {
+@@ -410,6 +417,8 @@ static void front_ios_power_watch(void) {
          (void)n; LOG("front end: thermal state → %d (%.0f s after launch)", dm_thermal_now(), (now_ns() - g_t0_ns) / 1e9); }];
      [NSNotificationCenter.defaultCenter addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
          (void)n; LOG("front end: Low Power Mode → %s (%.0f s after launch)", dm_low_power_now() ? "on" : "off", (now_ns() - g_t0_ns) / 1e9); screen_refresh(); }];
@@ -4542,7 +4626,7 @@ index 13f818ef..f2769ad6 100644
      screen_refresh();
      LOG("front end: thermal state %d, brightness %.2f, Low Power Mode %s, screen %d Hz", dm_thermal_now(), g_brightness, dm_low_power_now() ? "on" : "off", front_screen_max_fps());
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index fc635809..e7f2e12c 100644
+index 81916c7ca..096d11bb7 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -109,19 +109,9 @@ static void aoc_locate(void) {
@@ -4568,11 +4652,88 @@ index fc635809..e7f2e12c 100644
  static void romfs_identity_report(NSString *doc) {
      romfs_id want, got;
      int rc = romfs_id_check([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs.id"].fileSystemRepresentation,
+diff --git a/dm/ios/Sources/player_env.h b/dm/ios/Sources/player_env.h
+index 9dfa7c85a..27e1c1a73 100644
+--- a/dm/ios/Sources/player_env.h
++++ b/dm/ios/Sources/player_env.h
+@@ -14,38 +14,40 @@ static inline int dm_player_diagnostic_key(const char *key) {
+         "DM_AV1_DAV1D", "DM_CHEATS", "DM_CHEATS_ANY_BUILD", "DM_CHEATS_ON",
+         "DM_CHEATS_WINDOW", "DM_CTRL_PROMPT_TEXT", "DM_DISPLAY_RES", "DM_DS3",
+         "DM_DYNAMIC_RESOLUTION", "DM_EVENTS", "DM_EXEFS_PATCHES", "DM_FOCUS_KEEP",
+-        "DM_FONT_DIR", "DM_FPS_HOLD", "DM_FPS_TARGET", "DM_FRAMEGEN",
+-        "DM_FRAMEGEN_SCALE", "DM_FULLSCREEN", "DM_FX_DIRECT", "DM_FX_INPLACE",
+-        "DM_GAME_ENV", "DM_GAME_MENU_TEXT", "DM_GIP_PADS", "DM_GPU_KEEP",
+-        "DM_GUEST_FILE", "DM_GUEST_FILE_CHUNK", "DM_GUEST_FILE_DIR", "DM_GUEST_FILE_HOST",
+-        "DM_GUEST_FILE_MIN_FREE", "DM_HDR", "DM_HID_MAP", "DM_HID_PADS",
+-        "DM_HOME_QUIT", "DM_HOME_QUIT_TEXT", "DM_HTML", "DM_IMU_DELAY",
+-        "DM_JC1", "DM_JC1_SIDE", "DM_KBD_PLAYER", "DM_KEYMAP",
+-        "DM_LANG", "DM_LAN_PEERS", "DM_LAUNCHER", "DM_LINK_VTICK",
+-        "DM_MAC_COMPOSITED", "DM_MEM_CAP_GB", "DM_MENU_BUTTON", "DM_METAL_HUD",
+-        "DM_MIC", "DM_MIC_DEVICE", "DM_MIC_GAIN", "DM_MOTION",
+-        "DM_MOTION_HID", "DM_NDVE_ENGINE", "DM_NETWORK", "DM_NICK",
+-        "DM_NVN_ANISO", "DM_NVN_ENC_THREAD", "DM_OPMODE", "DM_PAD_BACKGROUND",
+-        "DM_PAD_IDENTICAL", "DM_PAD_LETTERS", "DM_PAD_MAP", "DM_PAD_MERGE",
+-        "DM_PAD_PRESS_TO_JOIN", "DM_PAUSE_ON_FOCUS_LOSS", "DM_PHONE_MOTION", "DM_PREEMPT",
+-        "DM_PRESENT_DEPTH", "DM_PRESENT_DRAIN", "DM_PRESENT_FIFO", "DM_PRESENT_HZ",
+-        "DM_PRESENT_INTERVAL", "DM_PRESENT_LATCH", "DM_PRESENT_LATENCY", "DM_PRESENT_LINK",
+-        "DM_PRESENT_QUEUE", "DM_PRESENT_SCREEN", "DM_PRESENT_SNAP", "DM_PRESENT_UPSCALE",
+-        "DM_PRO_STICKS", "DM_PSO_ARCHIVE", "DM_PSO_HYBRID", "DM_PSO_MANIFEST",
+-        "DM_PSO_MTL4", "DM_PSO_PAIRS", "DM_PSO_PREBUILD", "DM_PSO_PREPARE",
+-        "DM_PSO_PREPARE_THREADS", "DM_PSO_USER", "DM_PSO_WARM_MAX", "DM_RENDER_SCALE",
+-        "DM_ROMFS", "DM_ROMFS_OVERLAY", "DM_ROOT", "DM_ROTATION",
+-        "DM_RUMBLE", "DM_RUMBLE_GAIN", "DM_RUMBLE_MIN", "DM_SAVE",
+-        "DM_SAVED_CHOICES", "DM_SAVE_BACKUPS", "DM_SAVE_SYNC", "DM_SCREEN",
+-        "DM_SCREEN_MATCH", "DM_SDCARD", "DM_SHAKE_G", "DM_SHARED_FONT",
+-        "DM_SHARED_FONT_EXT", "DM_SHOW_FPS", "DM_SIX_DELAY", "DM_SPIN",
+-        "DM_SPIN_POLL", "DM_STEAM_OVERLAY_PRESENT", "DM_STEAM_PAD", "DM_STICK_DEADZONE_L",
+-        "DM_STICK_DEADZONE_R", "DM_STICK_MOTION", "DM_SW2", "DM_SW2_HOST",
+-        "DM_SW2_MOTION", "DM_SW2_MOTION_SIDE", "DM_SYSTEM_DIR", "DM_TEMP",
+-        "DM_THERMAL_CAP", "DM_TOUCH_HAPTICS", "DM_UE_TEXTURE_POOL", "DM_UPSCALER",
+-        "DM_USER", "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X",
+-        "DM_VIEWPORT_Y", "DM_VRR", "DM_VSYNC_HZ", "DM_WINDOW",
+-        "DM_WINDOWLESS_ROLE", "DM_WINDOW_TOP", "DM_XUSB", "DM_YIELD_BACKOFF",
++        "DM_FONT_DIR", "DM_FPS", "DM_FPS_HOLD", "DM_FPS_TARGET",
++        "DM_FRAMEGEN", "DM_FRAMEGEN_SCALE", "DM_FULLSCREEN", "DM_FX_DIRECT",
++        "DM_FX_INPLACE", "DM_GAME_ENV", "DM_GAME_MENU_TEXT", "DM_GIP_PADS",
++        "DM_GPU_KEEP", "DM_GUEST_FILE", "DM_GUEST_FILE_CHUNK", "DM_GUEST_FILE_DIR",
++        "DM_GUEST_FILE_HOST", "DM_GUEST_FILE_MIN_FREE", "DM_HDR", "DM_HID_MAP",
++        "DM_HID_PADS", "DM_HOME_QUIT", "DM_HOME_QUIT_TEXT", "DM_HTML",
++        "DM_IMU_DELAY", "DM_JC1", "DM_JC1_SIDE", "DM_KBD_PLAYER",
++        "DM_KEYMAP", "DM_LANG", "DM_LAN_PEERS", "DM_LAUNCHER",
++        "DM_LINK_VTICK", "DM_MAC_COMPOSITED", "DM_MEM_CAP_GB", "DM_MENU_BUTTON",
++        "DM_METAL_HUD", "DM_MIC", "DM_MIC_DEVICE", "DM_MIC_GAIN",
++        "DM_MOTION", "DM_MOTION_HID", "DM_NDVE_ENGINE", "DM_NETWORK",
++        "DM_NICK", "DM_NO_BC_ASTC", "DM_NO_BC_ASTC_KEEP", "DM_NO_BC_ASTC_KEEP_TABLE",
++        "DM_NO_BC_BC7", "DM_NVN_ANISO", "DM_NVN_ENC_THREAD", "DM_OPMODE",
++        "DM_PAD_BACKGROUND", "DM_PAD_IDENTICAL", "DM_PAD_LETTERS", "DM_PAD_MAP",
++        "DM_PAD_MERGE", "DM_PAD_PRESS_TO_JOIN", "DM_PAUSE_ON_FOCUS_LOSS", "DM_PHONE_MOTION",
++        "DM_PREEMPT", "DM_PRESENT_DEPTH", "DM_PRESENT_DRAIN", "DM_PRESENT_FIFO",
++        "DM_PRESENT_HZ", "DM_PRESENT_INTERVAL", "DM_PRESENT_LATCH", "DM_PRESENT_LATENCY",
++        "DM_PRESENT_LINK", "DM_PRESENT_QUEUE", "DM_PRESENT_SCREEN", "DM_PRESENT_SNAP",
++        "DM_PRESENT_UPSCALE", "DM_PRO_STICKS", "DM_PSO_ARCHIVE", "DM_PSO_HYBRID",
++        "DM_PSO_MANIFEST", "DM_PSO_MTL4", "DM_PSO_PAIRS", "DM_PSO_PREBUILD",
++        "DM_PSO_PREPARE", "DM_PSO_PREPARE_THREADS", "DM_PSO_USER", "DM_PSO_WARM_MAX",
++        "DM_RENDER_SCALE", "DM_ROMFS", "DM_ROMFS_OVERLAY", "DM_ROOT",
++        "DM_ROTATION", "DM_RUMBLE", "DM_RUMBLE_GAIN", "DM_RUMBLE_MIN",
++        "DM_SAVE", "DM_SAVED_CHOICES", "DM_SAVE_BACKUPS", "DM_SAVE_SYNC",
++        "DM_SCREEN", "DM_SCREEN_FILL", "DM_SCREEN_MATCH", "DM_SDCARD",
++        "DM_SHAKE_G", "DM_SHARED_FONT", "DM_SHARED_FONT_EXT", "DM_SHOW_FPS",
++        "DM_SIX_DELAY", "DM_SPIN", "DM_SPIN_POLL", "DM_STEAM_OVERLAY_PRESENT",
++        "DM_STEAM_PAD", "DM_STICK_DEADZONE_L", "DM_STICK_DEADZONE_R", "DM_STICK_MOTION",
++        "DM_SW2", "DM_SW2_HOST", "DM_SW2_MOTION", "DM_SW2_MOTION_SIDE",
++        "DM_SYSTEM_DIR", "DM_TEMP", "DM_THERMAL_CAP", "DM_TOUCH_HAPTICS",
++        "DM_UE_MIP_BIAS", "DM_UE_TEXTURE_POOL", "DM_UPSCALER", "DM_USER",
++        "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X", "DM_VIEWPORT_Y",
++        "DM_VRR", "DM_VSYNC_HZ", "DM_WINDOW", "DM_WINDOWLESS_ROLE",
++        "DM_WINDOW_TOP", "DM_XUSB", "DM_YIELD_BACKOFF",
+     };
+     size_t lo = 0, hi = sizeof allowed / sizeof *allowed;
+     while (lo < hi) {
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 089d0534..e71a66bb 100755
+index 6b97aa55c..b4bcd99ab 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -153,6 +153,7 @@ if [ -f "$PATCHED/nro.tsv" ]; then cp "$PATCHED/nro.tsv" $TD/ || die "copy the N
+@@ -164,6 +164,7 @@ if [ -f "$PATCHED/nro.tsv" ]; then cp "$PATCHED/nro.tsv" $TD/ || die "copy the N
  if [ "$GFXAPI" = nvn ]; then
    cp "$GD/shader_map.tsv" "$GD/c1_full.tsv" $TD/ || die "copy shader tables"
    if [ -f "$GD/cb_extent.tsv" ]; then cp "$GD/cb_extent.tsv" $TD/ || die "copy cb_extent.tsv"; else t "no $GD/cb_extent.tsv: the host copies whole uniform bindings"; fi
@@ -4580,7 +4741,7 @@ index 089d0534..e71a66bb 100755
    # the shader pairs, beside the shader map where the pipeline prebuild reads them (nvn_mtl.m pso_prebuild): without them the app makes no pulling bases, and a hybrid draw has no stand-in
    for f in shader_pairs.tsv pso_pairs.tsv; do if [ -f "$GD/$f" ]; then cp "$GD/$f" $TD/ || die "copy $f"; fi; done   # optional
  elif [ "$GFXAPI" != none ] && [ -f "$GD/shader_map.tsv" ]; then cp "$GD/shader_map.tsv" $TD/ || die "copy shader tables"; fi
-@@ -211,6 +212,9 @@ LD=$("${DM_PYTHON:-python3}" -c 'import json, sys; print(next((s["default"] for
+@@ -220,6 +221,9 @@ LD=$("${DM_PYTHON:-python3}" -c 'import json, sys; print(next((s["default"] for
  if [ -n "$LD" ] && [ "$LD" != "$DM_LANG" ]; then t "game language: the game has no $DM_LANG; packing $LD, its first"; export DM_LANG=$LD; fi
  # Diagnostic build: DM_ENV_FILE=file → dm/env.txt in the bundle (main.m sets one environment variable per line at boot)
  if [ -n "${DM_ENV_FILE:-}" ]; then cp "$DM_ENV_FILE" Gen/dm/env.txt || die "copy DM_ENV_FILE"; t "env: $(grep -v '^#' "$DM_ENV_FILE" | tr '\n' ' ')"; fi
@@ -4591,7 +4752,7 @@ index 089d0534..e71a66bb 100755
    mkdir Gen/dm/variant && cp "$DM_IOS_VARIANT/env.txt" Gen/dm/variant/ && cp -R "$DM_IOS_VARIANT/romfs" Gen/dm/variant/ \
      || die "copy the embedded code variant's companion resources"
 diff --git a/dm/third_party/README.md b/dm/third_party/README.md
-index d1e20f75..94b7d360 100644
+index 6d6ca7581..d00e494f4 100644
 --- a/dm/third_party/README.md
 +++ b/dm/third_party/README.md
 @@ -4,6 +4,7 @@ This is code written by others, shipped with the repository so there is nothing
@@ -4611,7 +4772,7 @@ index d1e20f75..94b7d360 100644
  - Four pieces of third-party code live outside this directory: `dm/gfx/nvn/include/nvn.h` (MIT, author named in the file header), the layout size algorithm in `dm/gfx/nvn/nvn_tex.c`, ported from deko3d (zlib license), and two adapted from MacNativeGames (MIT, license text in `macnativegames/LICENSE`): in `dm/gfx/nvn/nvn_mtl.m` the GPU widening of 8-bit indices (`wide_*`) and the in-pass clear triangles (`clear_color_tri` / `clear_ds_tri`), from its `widen_u8_gpu` and `clear_quad` / `clear_ds_quad`, and the Tears of the Kingdom visibility-counter lowering in `dm/gfx/tools/dmsh_xlate/Program.cs` (`VertexCounterLowering`).
 diff --git a/dm/third_party/bcdec/LICENSE b/dm/third_party/bcdec/LICENSE
 new file mode 100644
-index 00000000..78e53f19
+index 000000000..78e53f197
 --- /dev/null
 +++ b/dm/third_party/bcdec/LICENSE
 @@ -0,0 +1,52 @@
@@ -4669,7 +4830,7 @@ index 00000000..78e53f19
 +For more information, please refer to <https://unlicense.org>
 diff --git a/dm/third_party/bcdec/README.md b/dm/third_party/bcdec/README.md
 new file mode 100644
-index 00000000..85fb9c7b
+index 000000000..85fb9c7b8
 --- /dev/null
 +++ b/dm/third_party/bcdec/README.md
 @@ -0,0 +1,2 @@
@@ -4677,7 +4838,7 @@ index 00000000..85fb9c7b
 +Use: on GPUs without BC compressed formats, the translation layer decompresses BC textures on the CPU (dm/gfx/tex/nvn_bcdec.c).
 diff --git a/dm/third_party/bcdec/bcdec.h b/dm/third_party/bcdec/bcdec.h
 new file mode 100644
-index 00000000..553c3ec5
+index 000000000..553c3ec5a
 --- /dev/null
 +++ b/dm/third_party/bcdec/bcdec.h
 @@ -0,0 +1,1512 @@
@@ -6194,20 +6355,20 @@ index 00000000..553c3ec5
 +
 +*/
 diff --git a/dm/tools/docs_patches.py b/dm/tools/docs_patches.py
-index 2e51b4d8..1fab058d 100644
+index c27855806..6a800d85f 100644
 --- a/dm/tools/docs_patches.py
 +++ b/dm/tools/docs_patches.py
-@@ -19,7 +19,7 @@ HOST_EXT = ('.c', '.m', '.mm', '.h', '.inc', '.swift')
+@@ -43,7 +43,7 @@ HOST_EXT = ('.c', '.m', '.mm', '.h', '.inc', '.swift')
  # What a build-keyed host table does (the table's name in the source; a row of another table is listed under its own name)
- TABLES = {'k_locks': 'engine frame limit set to fps_target', 'k_ue': "Unreal's allocator on a host malloc zone", 'k_nier_dr': 'frame interval and dynamic-resolution floor'}
+ TABLES = {'k_nier_dr': 'frame interval and dynamic-resolution floor'}
  # Profile keys that are not behaviour switches: per-game data or controls, not something the host does differently
 -NOT_SWITCHES = {'pad_layout', 'depth_mode', 'mem_used', 'sys_resource', 'shader_versions', 'shader_covers'}
 +NOT_SWITCHES = {'pad_layout', 'touch_theme', 'launcher_default', 'depth_mode', 'mem_used', 'sys_resource', 'shader_versions', 'shader_covers'}
  
- # ---- Binding: what a patch's correctness is anchored to, from the loosest (GitHub issue #635). A patch is at its goal when its binding is the loosest it could have; the gap between the two
- # is the work list. A patch file's BINDING is a list of {'what', 'now', 'goal', 'purpose', 'why'} with an optional 'blocked' (why the gap cannot close yet) or 'kept' (why it stays
+ # The host's build-keyed rows: (table, the start of the row's label ('' = any), main build ('' = any), entry); the first that fits classifies a row
+ HOST_BINDING = [
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 57082d52..aac8a7eb 100644
+index 6c5c4429b..8ed83f688 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -216,10 +216,10 @@ class LauncherSettingsTests(unittest.TestCase):
@@ -6221,9 +6382,9 @@ index 57082d52..aac8a7eb 100644
 -        self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['off', 'Off']])
 +        self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['hide', 'Hidden (3-finger tap shows it)'], ['off', 'Off']])
          self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
-         self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_PAD_BACKGROUND', 'DM_KBD_PLAYER', 'DM_PAUSE_ON_FOCUS_LOSS'})   # Mac-only Display mode, NVN texture filtering, controllers in the background, keyboard mode and focus pause
+         self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_PAD_BACKGROUND', 'DM_KBD_PLAYER', 'DM_PAUSE_ON_FOCUS_LOSS', 'DM_WINDOW_TOP'})   # Mac-only Display mode, NVN texture filtering, controllers in the background, keyboard mode, focus pause and keep on top
          self.assertNotIn('DM_NVN_ANISO', build('0100535012974000', 'vulkan', 'mac'))
-@@ -278,7 +278,7 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -266,7 +266,7 @@ class LauncherSettingsTests(unittest.TestCase):
              listed = settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')
          rows = {s['env']: s for s in listed['settings']}
          self.assertEqual(listed['schema'], 1)
@@ -6233,7 +6394,7 @@ index 57082d52..aac8a7eb 100644
          self.assertEqual(rows['DM_RUMBLE_GAIN']['needs'], 'DM_RUMBLE=1')
          self.assertFalse({'level', 'needs'} & set(rows['DM_METAL_HUD']), 'a row without meta has no optional fields')
 diff --git a/dm/tools/ue_cvar.py b/dm/tools/ue_cvar.py
-index fe42231c..aa6ffdd2 100644
+index 7c59169fe..1fad6a27f 100644
 --- a/dm/tools/ue_cvar.py
 +++ b/dm/tools/ue_cvar.py
 @@ -10,9 +10,12 @@ before the name (registered_at, base_of). A name registered at two objects gives
@@ -6251,50 +6412,30 @@ index fe42231c..aa6ffdd2 100644
  RET = 0xD65F03C0
  
  def adrp_page(w, pc):
-diff --git a/dm/tools/ue_region.py b/dm/tools/ue_region.py
-index 7fbabb97..a3f7d92d 100644
---- a/dm/tools/ue_region.py
-+++ b/dm/tools/ue_region.py
-@@ -5,7 +5,7 @@ engine reserves 62 GB by default (16 GB in Unreal Engine 4.18), sized for the Sw
- to give it: UE 4.26's nninitStartup reserves the region only when the option is absent (its size variable is also its "reserved" flag; Pikmin 4), so the base stays 0 with it.
- 
- The chain, each link unique or nothing is gated:
--- the option's name, "SwitchVirtualAddressSpaceSize" (ASCII), in ro: a main without it has no engine region of this kind;
-+- the option's name, "SwitchVirtualAddressSpaceSize" or on Switch 2 builds "SageVirtualAddressSpaceSize" (ASCII), in ro: a main without either has no engine region of this kind;
- - nninitStartup, the defined symbol: a b to the engine's function, or that function itself, whose bounds the FDEs give;
- - in that function, the one bl to the PLT stub of nn::os::AllocateAddressRegion(uintptr_t *, size_t) whose straight-line code (back to the branch before it) sets x0 to the region's
-   base variable (adrp + add, or a mov of one) and stores the size in the word after it, the region's size variable: the last str xS, [xB, #lo + 8] before the call. x1 at the call
-@@ -18,7 +18,7 @@ Usage on its own: ue_region.py <module>... (what the chain finds in each)"""
- import bisect, re, struct, sys, os
- from capstone.arm64 import ARM64_OP_IMM, ARM64_OP_MEM, ARM64_OP_REG
- 
--OPTION = b'SwitchVirtualAddressSpaceSize'
-+OPTIONS = (b'SwitchVirtualAddressSpaceSize', b'SageVirtualAddressSpaceSize')   # Sage: the Switch 2 platform's name in Unreal Engine 4.27 Switch 2 builds (Persona 3 Reload: -SageVirtualAddressSpaceSize=)
- ALLOCATE = '_ZN2nn2os21AllocateAddressRegionEPmm'
- 
- def branch(ins):
-@@ -95,7 +95,7 @@ def plt_stubs(img, text_end, name):
- def find(img, text_end, ro_off, data_off):
-     """(gate site, size register, the instruction to make mov x1, xS or None, reservation bl offset, reason) when the chain holds; (None, None, None, None, why not) otherwise, with why starting '[RED] ' when the
-     option is there but the reservation is not found (the engine would ask for its whole default)"""
--    if img.find(OPTION, ro_off, data_off) < 0: return None, None, None, None, 'no engine region option'
-+    if all(img.find(o, ro_off, data_off) < 0 for o in OPTIONS): return None, None, None, None, 'no engine region option'
-     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-     from nso_syms import defined
-     from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 0c97cd8e..39c2ce09 100644
+index 3f5090c59..4ccb5893b 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
-@@ -136,6 +136,7 @@ DM_KEYS	switch	Scripted input: `<seconds or f<frame>>:<key>[+key][~hold or ~f<fr
+@@ -58,8 +58,9 @@ DM_FD_LOG	diagnostic	`=<seconds>` logs, every that many seconds, the number and
+ DM_FIXED_TIME	test	`=<seconds>`: the user clock always returns that time and the host time zone is pinned to UTC, for deterministic comparison
+ DM_FOCUS_KEEP	switch	`1` keeps the game in focus while its Mac window is up, whichever app is active. This is the default with `DM_KEYS`, `DM_CTL` or `DM_PAD_BACKGROUND=1`. Set `0` to follow desktop focus changes. Minimizing still reports Background.
+ DM_FONT_DIR	path	Folder of the shared-font stand-ins (`standard.ttf`, `nintendo_ext.ttf` with the button icons); the app, the Mac launcher and the NSP script set it
++DM_FPS	switch	`30` or `60` pins the frame rate the display link and frame pacing aim for (the in-game menu's frame-rate switch changes it while the game runs); otherwise it follows the game's present interval (60, or 30 when the game asks for 30)
+ DM_FPS_HOLD	player	`on` / `off` overrides the profile's `fps_hold`: whether late frames may raise the hold above the frame cap's vsyncs (on by default)
+-DM_FPS_TARGET	player	Frame-rate cap: `30` or `60`, `40` for a build whose frame step takes ticks of 1/120 s (`FRAME_STEP_120`: Ocarina of Time; 30 elsewhere, on a screen not at a multiple of 120 Hz, in Low Power Mode, or with `DM_PRESENT_LINK=1`) ([40 fps in ticks of 1/120 s](reference/frame-rate.md#40-fps-in-ticks-of-1120-s)), `120` for a game whose profile has `fps_max 120` (60 otherwise), or `0` for the game's own limit; overrides the profile's `fps_target`
++DM_FPS_TARGET	player	Frame-rate cap: `30` or `60`, `40` for a build whose frame step takes ticks of 1/120 s (`FRAME_STEP_120`: Ocarina of Time; 30 elsewhere, on a screen not at a multiple of 120 Hz, in Low Power Mode, or with `DM_PRESENT_LINK=1`) ([40 fps in ticks of 1/120 s](reference/frame-rate.md#40-fps-in-ticks-of-1120-s)) or an Unreal game whose `t.MaxFPS` the host writes (3 ticks of the 120 Hz link each, `hle_nvn.c` cap40), `120` for a game whose profile has `fps_max 120` (60 otherwise), or `0` for the game's own limit; overrides the profile's `fps_target`
+ DM_FRAMEGEN	player	`1` (launcher: Frame generation, offered with the 30 fps frame rate): synthesizes a halfway frame between each two held presents on the display link, showing 60 pictures a second while the game draws 30; turns present snapshots on with a ring of at least 3; supports compute-writable formats and sRGB swapchains (normalized to raw non-sRGB storage; unsupported formats log `[RED]` once). `0` off (default) ([Frame generation between held presents](reference/frame-rate.md#frame-generation-between-held-presents))
+ DM_FRAMEGEN_SCALE	switch	`0.5` to `1.0` scales the snapshot and generated picture size below the shown size under `DM_FRAMEGEN=1`; unset (`0`) uses the shown size (clamped to the drawable)
+ DM_FS	diagnostic	When set, logs file opens, paths not found or not mounted, and a read summary every 64 MiB or 1000 reads
+@@ -133,6 +134,7 @@ DM_KEYS	diagnostic	Scripted input: `<seconds or f<frame>>:<key>[+key][~hold or ~
  DM_LANG	player	Game language as a language code (default `en-US`; the iOS app sets the one the IPA was packed with)
  DM_LAN_PEERS	player	Comma, semicolon or space separated IPv4 addresses of other players on this Wi-Fi or Ethernet. The launchers save this as `launcher.DM_LAN_PEERS`. Ignored unless `DM_NETWORK=lan`. Addresses outside the local subnet are ignored
  DM_LAUNCHER	switch	`0` skips the iOS settings screen or the Mac settings window and starts the game at once, with the saved choices (on the Mac also `--no-launcher`)
 +DM_LAUNCHER_TITLE	test	`=<name>` stands in for the app's display name on a themed launcher (LauncherRequiem.swift, LauncherPersona.swift): a preview without an app bundle
  DM_LAUNCH_PARAM	path	File whose bytes `oe::TryPopLaunchParameter` returns once; `oe::ExecuteProgram` sets it for the program it starts; a relaunch removes it
  DM_LINK_VTICK	switch	`0` keeps the system's display-link rate on 144 or 165 Hz Mac screens; by default the link counts only the refreshes nearest a steady 1/60 s clock
- DM_LOADHASH	diagnostic	`=1` logs an address-independent SHA-256 per module after loading
-@@ -146,7 +147,9 @@ DM_MEMSTAT	diagnostic	`=<tsv>` writes one line per second of memory accounting:
+ DM_LONGFRAME	diagnostic	`0` turns off the long-frame log (on by default), a line for a frame over 20 ms or with GPU time over 16.7 ms that is clearly above recent frames
+@@ -142,7 +144,9 @@ DM_MEMSTAT	diagnostic	`=<tsv>` writes one line per second of memory accounting:
  DM_MEMSTAT_DUMP	diagnostic	`=<seconds>`: with `DM_MEMSTAT`, at that second writes every VM region of 1 MiB or more to `<tsv>.regions`
  DM_MEMSTAT_WALK	diagnostic	`=<seconds>`: with `DM_MEMSTAT`, walks VM regions for the class breakdown every N seconds (default 1; walking every second costs about 9 M cycles a frame on another core in OoT), while the totals stay per second and intermediate lines repeat the last walk's class columns
  DM_MEM_CAP_GB	switch	`=<GB>`: the memory watchdog exits when resident memory exceeds that many GB (default 24 on the Mac, none on iOS; `0` turns it off)
@@ -6305,8 +6446,8 @@ index 0c97cd8e..39c2ce09 100644
  DM_METAL_CAPTURE	diagnostic	`=1` makes `build_ipa.sh` produce a build that can write GPU frame captures (`MetalCaptureEnabled` in `Info.plist`), for `DM_GPU_CAPTURE`
  DM_METAL_HUD	player	`1` shows Apple's Metal performance HUD over the game (frame rate, frame and GPU time, memory)
  DM_MIC	player	`1` lets a game use the Mac's microphone through SDK polling input streams or legacy AudioIn, after macOS grants access. Off by default. A packed Mac app asks before launching the host, including with the settings window hidden
-@@ -164,6 +167,11 @@ DM_MSL_LIB_COPY	diagnostic	`1` disables whole-image slicing and copies every `.m
- DM_NDVE_ENGINE	switch	`0` runs the movie networks the host takes (Ocarina of Time's title and opening movies, Tears of the Kingdom – Switch 2 Edition's cutscenes) as the games' translated dispatches instead of the host's kernels (dm/gfx/msl/ndve_engine.metal, on by default: the network's own picture at about a quarter of a movie frame's GPU time on an M2 Pro, half on an M4 Pro); `ab` alternates with DM_AB; `check` runs the game's dispatches and the host's network beside them and logs every 300 frames how many texels of the two differ, and how many by more than 1/255. The host's kernels take only the models they were written for, bound by their shaders' keys and their weights' layout (docs/reference/shaders.md, The NDVE movie network by the host)
+@@ -160,6 +164,11 @@ DM_MSL_LIB_COPY	diagnostic	`1` disables whole-image slicing and copies every `.m
+ DM_NDVE_ENGINE	switch	`0` runs the movie networks the host takes (Ocarina of Time's title and opening movies, Tears of the Kingdom – Switch 2 Edition's cutscenes, Metroid Prime 4: Beyond – Nintendo Switch 2 Edition's cinematics) as the games' translated dispatches instead of the host's kernels (dm/gfx/msl/ndve_engine.metal, on by default: the network's own picture at about a quarter of a movie frame's GPU time on an M2 Pro, half on an M4 Pro); `ab` alternates with DM_AB; `check` runs the game's dispatches and the host's network beside them and logs every 300 frames how many texels of the two differ, and how many by more than 1/255. The host's kernels take only the models they were written for, bound by their shaders' keys and their weights' layout (docs/reference/shaders.md, The NDVE movie network by the host)
  DM_NETWORK	player	`lan` carries the game's LAN sockets (`IP_TTL=1`, on-link isolation, additive broadcast + peer fanout), discovers other players on Wi-Fi (`lan_discovery.m`; wired peers or a Switch running `ldn_mitm` can be entered via `DM_LAN_PEERS`; the launcher asks for local network access), runs `nn::ldn` local wireless over the LAN (`hle_ldn.c`, `ldn_mitm` UDP/TCP 11452 protocol, AP and station roles), allows `nn::pctl` free communication and `nn::friends` play-history keys, honors `nn::nifm::SetLocalNetworkMode`, and resolves numeric IP literals locally; `online` enables unrestricted IPv4 sockets without on-link isolation or discovery plus cancellable system IPv4 DNS resolution (`hle_net_resolve.c`), `nn::ssl` TLS over guest sockets (`hle_ssl.c` / `hle_ssl_apple.m`, up to TLS 1.2 with `SecTrust`), `nn::pctl` free communication, and `nn::friends` play-history keys; `off` or unset does none of these (local UDP/EventFd only, no socket thread or timer). Nintendo online services stay offline, and `nn::ssl` stays offline in `off` and `lan`
  DM_NICK	switch	Overrides User 1's account nickname (otherwise User 1 uses its stored nickname in `<DM_SAVE>.users` or `Player`; Users 2–8 use their stored nicknames or `Player N`)
 +DM_NO_BC_ASTC	switch	`=all|bc1|0` on a GPU without BC texture compression: which BC formats are stored as ASTC 4x4 (`all`, the default, is BC1, BC2 and BC3; `bc1` only BC1; `0` decompresses every BC format to RGBA8, the reference for A/B comparisons); BC4, BC5, BC6H, BC7 and 3D textures are decompressed in every mode
@@ -6314,51 +6455,51 @@ index 0c97cd8e..39c2ce09 100644
 +DM_NO_BC_ASTC_KEEP_TABLE	path	`=<file>` without BC: reads the BC3 keep table (textures that stay RGBA8) from that file instead of `bc3_keep_rgba8.tsv` beside the profile's other tables
 +DM_NO_BC_ASTC_KEYLOG	diagnostic	Set to any value, without BC: logs every packaged BC3 texture lookup in the keep table (key, format, storage size, first bytes, hit), to build or check `bc3_keep_rgba8.tsv`
 +DM_NO_BC_BC7	switch	`rgba8` (or `0`) on a GPU without BC texture compression keeps BC7 textures decompressed to RGBA8 (four times the memory); otherwise, the default, they are encoded to ASTC 4x4 on the CPU at upload (`dm/gfx/tex/nvn_bc7astc.c`, checked on the GPU by `dm/gfx/tests/t_bc7astc_hw.m`)
- DM_NRO	switch	`0` turns off loading of the NRO modules the game's NRR files register (on by default): every `nn::ro::LoadModule` then fails
  DM_NRO_CAPTURE	diagnostic	folder: a `nn::ro::LoadModule` with no rewritten copy writes the image to `<folder>/<SHA-256>.nro` and ends the run (the NSP script's capture of an NRO the game decodes at run time)
  DM_NRO_DIR	path	folder of NROs the shader split reads like `main`, and in which it finds a CRA archive's file table (the NSP script sets it for a captured NRO)
-@@ -286,7 +294,9 @@ DM_NVN_SLICE_MERGE	switch	`0` keeps passes into other layers of one array or cub
+ DM_NVN_ALIAS_SCOPE	switch	`0` begins every relaxed draw pass (`DM_NVN_BARRIER=game`) with the resource-alias flush, as before; by default a relaxed pass, or a draw in it, flushes only when it reads or overwrites heap memory another texture stored to since the last flush, or after a buffer-backed, sparse or storage write (`ad_pass`, `ad_draw` in `nvn_mtl.m`); `ab` alternates with the `DM_AB` phases; the 300-frame `[alias]` line counts the flushes
+@@ -269,7 +278,9 @@ DM_NVN_SKIP_MESH	diagnostic	`=1` drops every task and mesh draw, to measure what
+ DM_NVN_SLICE_MERGE	switch	`0` keeps passes into other layers of one array or cube texture level apart (on by default: they run as one layered pass)
  DM_NVN_SLICE_MRT	switch	`0` slice-merges only passes into one colour target of an array or cube texture, as before; by default passes into several colour targets that step through the same layer together, and into the depth planes of 3D textures, are merged too; `ab` alternates with `DM_AB`
  DM_NVN_SNAPRAW	diagnostic	`=1` makes `DM_NVN_TEXDUMP` also save each target's raw bytes, with a text header line, since converting an HDR target to an 8-bit image truncates
- DM_NVN_SPARSE_COPY	switch	`0` disables per-run shadow copies for misaligned physical mappings in virtual NVN memory pools (on by default, `hle_nvn.c` `vshadow_map`)
 +DM_NVN_SPARSE_HEAP_MB	switch	`=<MB>` (4 to 256) sets the size of the 2D placement heaps that back sparse tiles: 256 on a Mac, 64 on iOS by default; each is reserved whole at its first tile and none is released (`nvn_mtl.m` `sp_heap_tiles`)
  DM_NVN_SPARSE_TILES	switch	`0` makes a sparse texture of 64 MB or more whole, as before; by default it is a Metal placement sparse texture with only the mapped tiles backed
 +DM_NVN_SPARSE_WHOLE_MB	switch	`=<MB>` sets the running total of sparse-pool textures made whole without BC (a quarter of `recommendedMaxWorkingSetSize` by default; `0` = no cap); a texture of 16 MB or more past it, or past half of `os_proc_available_memory`, is a placeholder with no tiles (`nvn_mtl.m` `whole_admit`)
  DM_NVN_STALE_FLOAT	switch	`1` fills a new floating-point texture in a `CPU_NO_ACCESS` pool from its storage as it is, NaN and infinity included; by default storage with any non-finite float element starts the texture from zeros (`storage_has_nonfinite` in `nvn_mtl.m`)
- DM_NVN_STORAGE_ALIAS	switch	`0` keeps a 4-sample target and the single-sample image over its pool bytes (twice its width and height, the same format) in Metal allocations of their own instead of one heap (on by default, `pair_texture`; Metro 2033 Redux draws its effects into a 640x360 4-sample target over its 1280x720 scene target, and apart every particle, the laser sight and the muzzle flash are written where nothing reads them)
- DM_NVN_STORAGE_FIRST_USE	switch	`0` keeps a sampled block-compressed texture in a CPU-writable pool to the one-time fill instead of making it CPU-written when its storage holds data at first use (on by default; `tex_cpu_content`), to measure it
-@@ -386,6 +396,7 @@ DM_PROBE_HEAPRAW	diagnostic	Set: the probes' heap walk also prints the heap obje
+ DM_NVN_SUB_IDLE_FB	diagnostic	`1` holds submissions while the commit feedback's count of command buffers still running is above zero, as the first version did (with `DM_NVN_ENC_THREAD` and `DM_NVN_SUB_MERGE` on; by default the encode thread reads whether the GPU has run out of its work from an event it signals after each of its commits, which the GPU writes as it gets there, before the feedback runs); `ab` alternates with the `DM_AB` phases, to measure it
+ DM_NVN_SUB_MERGE	switch	`0` commits every submission in a command buffer of its own again (with `DM_NVN_ENC_THREAD`; by default a submission that ends while the GPU still runs an earlier command buffer is held, and the held ones are committed together when the GPU or the recorded work runs out, or before anything else goes to the queue); `ab` alternates with the `DM_AB` phases, to measure it
+@@ -359,6 +370,7 @@ DM_PROBE_HEAPRAW	diagnostic	Set: the probes' heap walk also prints the heap obje
  DM_PROBE_HEAPWORDS	diagnostic	Set: the probes' heap walk also prints each used block's first two words
  DM_PROBE_LIMIT	diagnostic	Maximum printed hits per guest probe; 0 or absent leaves the count unlimited
  DM_PROBE_POLL	diagnostic	`=<address>[+<length>]` (hex, 4 bytes by default, up to 8): a host thread spins on the bytes and on each change snapshots every thread's pc, lr and frames, for writes the watch misses
 +DM_PROBE_SPARSE	diagnostic	`=1` logs Metal's sparse tile shapes at startup, one `probe:` line each (the GPU families, `sparseTileSizeInBytes`, and the tile of every format a BC texture is stored as without BC, per texture type and sparse page size), then goes on as usual; makes no texture and runs no GPU work (`nvn_sparse_probe.h`; the same table as `probe_sparse_tiles`)
  DM_PROBE_WATCH	diagnostic	`=<address>[+<length>]` (hex, 8 bytes by default): write-protects that host page and reports who writes these bytes, without a debugger
- DM_PROBE_X2	diagnostic	`=<bytes>` (hex): probe hits also dump that many bytes of the memory x2 points to
  DM_PROGRAM	switch	`=<index>`: the program of a game of several programs that a host over their profiles runs (default 0; `main.c` `dm_game_cur`)
-@@ -460,6 +471,7 @@ DM_SCHEME_NAME	switch	Set by `build_ipa.sh` itself for xcodegen's `project.yml`:
+ DM_PROGRAMS	path	Table of a game's programs on the Mac (`programs.tsv`: index, host, modules, run folder, environment): `oe::ExecuteProgram` starts the named one in this process's place; the NSP script's run command and the Mac app set it
+@@ -429,6 +441,7 @@ DM_SAVE_SYNC	player	Cloud saves: the folder whose `<title ID>/save.dmsync` (User
+ DM_SAVE_SYNC_CHOICE	switch	Cloud saves: set by a front end that asks the player when the cloud's save and this device's both changed (any value: a save that changed on both sides is replaced on neither without a choice); `ask`: no choice yet, `cloud:<hash>` brings in the cloud's save with that hash, `local:<hash>` sends this device's over the cloud's save with that hash (`local:none`: the cloud had none), `offline`: play without the cloud for this session (the host neither waits for it nor sends during play or after exit); unset, the newer save wins (dm/host/save_sync.c, docs/frontends.md)
+ DM_SCHEME_NAME	switch	Set by `build_ipa.sh` itself for xcodegen's `project.yml`: the Xcode scheme name, `DmIOS`, or `<display name> (<title ID>)` for a project prepared with `--prepare-xcode`
  DM_SCREEN	switch	The screen the Mac window opens and goes fullscreen on: its display ID (`NSScreenNumber`), `#<n>` for its 0-based index in `NSScreen.screens`, or a case-insensitive part of its name; unset, macOS places it
- DM_SCREEN_ASPECT	player	`=<width/height>` (1.3 to 1.77, e.g. `1.6` for MacBook 16:10, `1.43` for the iPhone Duo) renders a build with installed screen-shape stubs in that shape: output 1920 wide, 1280-wide layout space, the HUD at the taller edges and 16:9's sides in view; `auto` (iOS) the app window's own shape when it is taller than 16:9, else 16:9; `0` or unset is 16:9; launcher setting
- DM_SCREEN_ASPECT_SITES	diagnostic	`=<mask>` with DM_SCREEN_ASPECT: which of the profile's layout-size conversion stubs follow the taller layout, one bit each (default all)
 +DM_SCREEN_FILL	player	`fit` (default) shows the whole picture with black bars where the screen's shape differs from the game's; `zoom` fills the screen, cutting the picture's edges past the screen's shape (nvn_mtl.m present_fill_apply); `stretch` fills it by pulling the picture to the screen's shape; launcher setting (iOS)
- DM_SCREEN_FOV	diagnostic	`off` with DM_SCREEN_ASPECT: the scene keeps the game's vertical angle (narrower sides) instead of 16:9's sides with more above and below
- DM_SCREEN_HUD	diagnostic	`=<edge>,<listed>,<full width>,<full height>[,<tallest>]` with DM_SCREEN_ASPECT: the layout rules' distances and sizes in the 1280x720 space (default 280,100,1270,710,1300)
  DM_SCREEN_MATCH	switch	`0` keeps the screen's refresh rate in fullscreen; by default a Mac screen whose rate is not a multiple of the game's frame rate switches to one that is (144 → 120 Hz), and a variable-refresh screen switches to a fixed-rate mode at a multiple (e.g. 240 → 120 Hz), except that a variable-refresh screen at a multiple of 120 Hz whose best fixed-rate candidate is below 120 Hz (120 Hz ProMotion) keeps its variable mode at 60 and 30 fps (with `DM_PRESENT_LINK` unset); `1` switches that screen to its fixed-rate mode too (ProMotion 120 → 60 Hz), for a comparison run
-@@ -509,6 +521,7 @@ DM_TEST_KEYRACE	diagnostic	`=<n>` creates up to n (at most 512) pthread keys on
+ DM_SDCARD	path	The SD card folder that `nn::fs::MountSdCard` and `MountSdCardForDebug` mount (default `$DM_ROOT/sdmc`, created on first mount and releasable on `Unmount`; the iOS app sets `Documents/sdmc`)
+ DM_SF_TRACE	diagnostic	`=1` logs every request on the game's own HIPC client sessions that the host answers (`hle_sf.c`)
+@@ -473,6 +486,7 @@ DM_TEST_GEOMETRY_PRIMITIVE_ID	test	Path to the native t_geometry_primitive_id re
+ DM_TEST_GPU_LOST	diagnostic	`=<n>` imitates the GPU access macOS revoked from the nth submission on: each submission's feedback reports `MTL4CommandQueueErrorAccessRevoked` and the GPU does not signal its fence, so the host stops presenting and the front end ends the game
  DM_TEST_KILL_AT	diagnostic	`=write:<n>` exits the process (`_exit(9)`) at the nth save write, imitating a kill mid-write
- DM_TEST_LEAK_GPU	diagnostic	`=1` allocates and keeps a 1 MB shared Metal buffer every 100 ticks: a GPU memory leak on demand
  DM_TEST_LINK_STALL	diagnostic	`=<start s>,<duration s>`: counting from the first present, pauses the display link at that point for that long, to check the present fallback
 +DM_TEST_NO_BC	diagnostic	`=1` makes the host treat the GPU as one without BC texture compression, as an A15 or A16 iPhone: BC1 to BC3 stored as ASTC 4x4, the other BC formats decompressed. Tests the path on a Mac; `0` or empty leaves the choice to the GPU
  DM_TEST_NO_METAL4	diagnostic	`=1` treats the GPU as one without Metal 4, as on a virtual Mac: the NVN layer starts only its classic part and drops every present
  DM_TEST_PRESENT_LAG	diagnostic	`=<every n>,<ms>[,<in a row>][;…]` sleeps that long before every nth present (and the ones after it in the run): a slow frame on demand
  DM_TEST_STUCK_DRAW	test	In t_pso_archive's SIGTERM and hand-over cases, holds a draw in the graphics layer (dm_gfx_enter with no leave) so the graceful exit's drain never returns
-@@ -524,8 +537,9 @@ DM_TOUCH_HAPTICS	player	`0` turns off the light haptic tap when a touch control
+@@ -485,8 +499,9 @@ DM_THRCPU	diagnostic	`=<tsv path>[,<seconds>]` writes each thread's CPU time (10
+ DM_TOUCH_HAPTICS	player	`0` turns off the light haptic tap when a touch control is pressed (on by default); launcher setting
  DM_TOUCH_LOG	diagnostic	`=1` logs each touch-screen sample with touch points (sample, finger, position, attributes) and each gesture entry, up to 500 lines
  DM_T_DUMP	test	`tests/t_blend_zero.m` prints the red channel each draw stored, row by row
- DM_UDC_SELFTEST	diagnostic	`=1` runs a start-up check of DontCare load and store on private depth-stencil and RGBA8 textures (clear, Load + DontCare, read back) and logs one result line
 +DM_UE_MIP_BIAS	player	Mip levels Unreal's texture streamer leaves out of every streamed texture (`r.Streaming.MipBias`, kept at least this value, `0` to `3`; `hle_uecvar.c`); `0` or unset keeps the game's. The launcher's Texture detail on iOS (Unreal games whose rewriter found the variable)
  DM_UE_SHADERS	path	Folder of the Unreal shader code archives decoded by `uepak.py`, for `shader_split.py` (default `ue_shaders` beside the RomFS); needed when the RomFS has Unreal paks
 -DM_UE_TEXTURE_POOL	switch	Megabytes Unreal's texture streaming pool (`r.Streaming.PoolSize`) is raised to, overriding the profile's `ue_texture_pool`; `0` keeps the game's own pool. On iOS only this switch turns it on (`Documents/env.txt`)
 +DM_UE_TEXTURE_POOL	player	Megabytes Unreal's texture streaming pool (`r.Streaming.PoolSize`) is raised to, overriding the profile's `ue_texture_pool`; `0` keeps the game's own pool. Set (`>0`) it also lowers the pool, which the profile never does. On iOS only this switch turns it on: the launcher's Texture memory (Unreal games whose rewriter found the variable) or `Documents/env.txt`
  DM_UPSCALER	player	`metalfx` draws the game's own upscaler shaders (NDSR networks found by the shader map) with MetalFX's spatial scaler; `game` (the default) runs them; `ab` with `DM_AB=<frames>` draws it with MetalFX in every second phase (a measurement in one run)
  DM_USER	player	Preselected local account slot (`1` to `8`, default `1`) for `OpenPreselectedUser` / `TryOpenPreselectedUser` and initial `GetLastOpenedUser` (`hle_account.c`, `hle_account_users.c`). Must be registered in `<DM_SAVE>.users` (otherwise falls back to `1`). The Mac and iOS launchers persist the choice in `account.user` and pass it as `DM_USER`
- DM_VARIABLE_STEP	player	`1` (launcher: Variable frame rate, offered at the 60 fps target for a build the rewriter marks `FRAME_STEP_VARIABLE`: Breath of the Wild and Tears of the Kingdom): gameplay advances by the time each frame took instead of whole 60 Hz ticks, so heavy scenes run between 30 and 60 fps at game speed; movie playback, a fixed game interval, the thermal cap and the deterministic clock keep integer timing; needs `DM_FPS_TARGET=60` ([Fractional game time between whole-vsync holds](reference/frame-rate.md#fractional-game-time-between-whole-vsync-holds))
+ DM_VIEWPORT_CUSTOM	player	`1` enables the custom landscape viewport on iPhone and iPad (`DM_VIEWPORT_SCALE`, `DM_VIEWPORT_X`, `DM_VIEWPORT_Y`), keeping aspect-fitted presentation and the overlay controls in place while restricting game-touch starts to the picture rectangle; `0` (default) uses centered Fit (`front_ios.m`, `DmLayout.h`)

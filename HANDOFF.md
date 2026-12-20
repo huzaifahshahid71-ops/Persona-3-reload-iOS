@@ -14,7 +14,7 @@ Base folder: `<P3R folder>/`
 
 | Path | What |
 |---|---|
-| `nxnative/` | upstream `https://github.com/seedds/nxnative.git` at **`12f891eff745294002080861b46cbe6ed06a9ab5`**, with all P3R work **uncommitted** in the working tree (`git status`) |
+| `nxnative/` | upstream `https://github.com/seedds/nxnative.git` at **`6a916734839a95c8e257e2a45c0094d959e4239d`** (2026-12-20), with the P3R work on local branch `p3r-v9` (V8 as one commit, then the merge of upstream) |
 | `tools/` | `progress.py`, `est-feed.sh`, `run-mac.sh`, `machost.py`, `port_hunks.py` (ok to publish; `copy-feed.sh` has a device id in it, scrub or skip) |
 | `app-env.txt` | the env file builds use (`--env-file`) |
 | `reference/extended_va.entitlements` | iOS entitlements (`DM_ENTITLEMENTS`) |
@@ -26,14 +26,14 @@ Base folder: `<P3R folder>/`
 ```
 README.md                 what this is, status, how to build
 HANDOFF.md                this file (trimmed of private ids)
-patches/BASE.txt          the upstream commit the patch applies to (12f891ef…)
-patches/nxnative-p3r.patch  `git -C nxnative add -N . && git -C nxnative diff --binary HEAD -- . ':!dm/games/040091C0232EE000/launcher_bg.jpg'`
+patches/BASE.txt          the upstream commit the patch applies to (6a916734…)
+patches/nxnative-p3r.patch  `git -C nxnative diff --binary 6a916734 p3r-v9 -- . ':!dm/games/040091C0232EE000/launcher_bg.jpg'`
 tools/                    progress.py est-feed.sh run-mac.sh machost.py port_hunks.py
 config/app-env.txt
 config/extended_va.entitlements
 ```
 
-Check the patch applies: fresh clone of nxnative, `git checkout 12f891ef`, `git apply --check patches/nxnative-p3r.patch`.
+Check the patch applies: fresh clone of nxnative, `git checkout 6a916734`, `git apply --check patches/nxnative-p3r.patch`.
 Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## What the patch contains (all verified 2026-12-12)
@@ -55,11 +55,18 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
-## Current state (2026-12-15)
+## Current state (2026-12-20)
 
-- **P3R-V8 is the finished version.** The owner played it on their iPhone and is very happy with it. They gave no setting-by-setting report, so individual options (Hidden menu button, Texture detail, the smallest Texture memory steps) are not separately confirmed, nor is an iPhone 15.
-- The local `.nup` is deleted. `build_ipa_from_nsp.py` also takes an existing `040091C0232EE000_build` folder (with `extract/v262144`) in place of the `.nup`, same flags. This was read from the script, not run yet. Without that folder a rebuild needs the `.nup` again.
+- **P3R-V9 is built, not yet played.** V8 (played 2026-12-15, works great) is the last confirmed version.
+- V9 builds on upstream nxnative `6a916734` (427 upstream commits merged into the V8 work; the patch base moved from `12f891ef`). The Python build scripts now need Python 3.10 or newer. A shader archive for one GPU (`--gpu g18p`) needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`), but V9 stays on `--gpu none`: shaders compile on each phone, for any iPhone.
 - Older sections below describe each version as it was when built.
+
+## V9 (2026-12-20 21:20)
+
+- Upstream merge: 427 commits (memory, sparse textures, present pacing and more). Eight files were in conflict and were merged by hand, keeping both sides (`nvn_mtl.m`: the no-BC texture zero-fill takes the format, `tex_zero_fill(tex, bc_astc)`, next to upstream's render-target zero-fill).
+- **40 FPS** on the launcher's Frame Rate bar (30 / 30 + Frame Gen / 40 / 60). Unreal games without a frame-step page: the host writes 40 to `t.MaxFPS`, and presents are held 3 ticks of the 120 Hz display link (`hle_nvn.c` `cap40()`: `fps_present_cap` accepts 40, `link_target_hz` returns 40, `present_period` 25 ms). `settings.tsv` offers 40 also with `fixups:UE_CVAR:t.MaxFPS`.
+- **IPHONE 17 PRO MODE** button on the launcher (`LauncherPersona.swift` `a19Preset`): one tap sets Docked, 60 fps, frame generation off, render scale 1.0, 1080p out, 1000 MB texture pool, full texture detail; it lights up cyan with a check mark when all are set. Settings fixed by an env file are left alone. Aimed at a steady 60 on A19 Pro (12 GB); not yet confirmed on the phone.
+- One shader of 32,286 fails to convert: a ray-tracing entry (`unsupported executable entry kind`), not used for normal drawing.
 
 ## V8 (2026-12-14 22:49)
 
