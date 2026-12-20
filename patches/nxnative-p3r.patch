@@ -100,7 +100,7 @@ index 047871842..542dd6b6a 100644
  
  
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 039a89d50..f9e34e0ba 100644
+index 039a89d50..7397b3d2e 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -7,7 +7,7 @@
@@ -122,7 +122,7 @@ index 039a89d50..f9e34e0ba 100644
  DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
 -DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
 +DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE|fixups:UE_CVAR:r.ScreenPercentage	Game	Render scale		level=basic
-+DM_AUTO_RES	toggle	-	0	fixups:UE_CVAR:r.ScreenPercentage	Game	Auto resolution	Lowers the 3D resolution only while a scene is too heavy for the frame rate (down to 60%), then raises it back up to Render scale. Keeps 60 fps steady in busy areas.	
++DM_AUTO_RES	toggle	-	0	fixups:UE_CVAR:r.ScreenPercentage	Game	Auto resolution	Lowers the 3D resolution only while a scene is too heavy for the frame rate (down to 50%, and sooner while the phone is warm, to keep it cooler), then raises it back up to Render scale. Keeps 60 fps steady in busy areas.	
 +DM_UE_TEXTURE_POOL	choice	0=Game's own,1500=1500 MB,1250=1250 MB,1000=1000 MB,700=700 MB,500=500 MB,300=300 MB,200=200 MB,100=100 MB,50=50 MB,25=25 MB	0	platform:ios&fixups:UE_CVAR:r.Streaming.PoolSize	Game	Texture memory	How much texture detail the game keeps loaded. Lower helps phones with 6 GB of memory or less avoid being closed by iOS; new and distant surfaces can stay blurry a little longer.
 +DM_UE_MIP_BIAS	choice	0=Full,1=Reduced,2=Low	0	platform:ios&fixups:UE_CVAR:r.Streaming.MipBias	Game	Texture detail	Leaves the sharpest level out of the game's textures: Reduced keeps about a quarter of their memory, Low a sixteenth. The biggest memory saving for phones that iOS closes after a few minutes; surfaces look softer up close.
  DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
@@ -2373,7 +2373,7 @@ index 78d798d3b..a93784c2f 100644
      uint64_t fps_target_ptr;   // target rate at [main + fps_target_ptr] + fps_target_field (fps_target.py); 0 = none
      uint64_t lanoire_render_skip;   // native render-skip flag; the target field then holds L.A. Noire's clock in ticks/s
 diff --git a/dm/host/hle_uecvar.c b/dm/host/hle_uecvar.c
-index e575d5f1a..c8aef6d8d 100644
+index e575d5f1a..b7f9e3355 100644
 --- a/dm/host/hle_uecvar.c
 +++ b/dm/host/hle_uecvar.c
 @@ -3,6 +3,7 @@
@@ -2406,7 +2406,7 @@ index e575d5f1a..c8aef6d8d 100644
          state = 1;
      }
      uint8_t *base = NULL;
-@@ -37,8 +38,123 @@ void dm_ue_cvar_tick(void) {
+@@ -37,8 +38,127 @@ void dm_ue_cvar_tick(void) {
      if (!base || !rd((uint64_t)(uintptr_t)(base + obj_off + 0x10), &val, sizeof val) || !val) return;   // not created yet
      for (int c = 0; c < 2; c++) {
          int32_t cur, *p = (int32_t *)(uintptr_t)(val + 4 * (uint64_t)c);
@@ -2425,15 +2425,19 @@ index e575d5f1a..c8aef6d8d 100644
 +// Auto resolution (DM_AUTO_RES=1, the launcher's Auto resolution): the scale moves between AUTO_MIN and the Render scale to hold the frame rate. Every AUTO_EVERY presents it takes
 +// the mean GPU time of the last frames (nvn_recent_gpu_ms) against the frame budget (nvn_game_fps: 60, 40 or 30): above AUTO_HI of it the scale drops in one step to where the
 +// pixels (scale squared) fit AUTO_FIT of the budget; under AUTO_LO it rises by AUTO_UP. After a change it waits AUTO_SETTLE presents, so the next reading has the new size.
++// Warm (dm_thermal_now, NSProcessInfo thermalState fair or worse) every fraction is scaled by AUTO_WARM: the GPU gets more headroom, so the phone draws less power. P3R V10 on an
++// iPhone 17 Pro: at fair (80 s in, a conversation scene) iOS moved the whole process to the efficiency cores (56% → 0% on performance cores, 3.2 → 1.4 GHz) while the GPU sat
++// at 15-19 ms a frame at scale 0.60, and the frame rate fell to ~45 from the CPU side; a cooler GPU leaves the CPU more of the phone's power.
 +typedef struct { const char *name; uint64_t off; float own[2], put[2]; int have[2]; } ue_pct;
 +static ue_pct g_pct[2] = { { "r.ScreenPercentage" }, { "r.DynamicRes.MaxScreenPercentage" } };
 +__attribute__((weak)) double nvn_recent_gpu_ms(int n) { (void)n; return -1; }   // hle_nvn.c
 +__attribute__((weak)) int nvn_game_fps(void) { return 60; }
 +enum { AUTO_EVERY = 30, AUTO_SETTLE = 45, AUTO_SPAN = 30 };
-+static const float AUTO_MIN = 0.6f, AUTO_HI = 0.92f, AUTO_FIT = 0.82f, AUTO_LO = 0.68f, AUTO_UP = 0.03f;
-+float dm_ue_auto_res_step(float scale, float top, double gpu_ms, int fps) {   // the next scale (the same when it holds); exposed for t_uecvar.c
++static const float AUTO_MIN = 0.5f, AUTO_HI = 0.92f, AUTO_FIT = 0.82f, AUTO_LO = 0.68f, AUTO_UP = 0.03f, AUTO_WARM = 0.8f;
++__attribute__((weak)) int dm_thermal_now(void) { return -1; }   // front_ios.m (hle_nvn.c's weak default too)
++float dm_ue_auto_res_step(float scale, float top, double gpu_ms, int fps, int warm) {   // the next scale (the same when it holds); exposed for t_uecvar.c
 +    if (gpu_ms <= 0 || fps <= 0) return scale;
-+    double budget = 1000.0 / fps;
++    double budget = 1000.0 / fps * (warm ? AUTO_WARM : 1.0f);
 +    if (gpu_ms > AUTO_HI * budget) {
 +        float want = scale * (float)sqrt(AUTO_FIT * budget / gpu_ms);
 +        if (want > scale - 0.02f) want = scale - 0.02f;
@@ -2462,15 +2466,15 @@ index e575d5f1a..c8aef6d8d 100644
 +        mode_off = dm_ue_cvar("r.DynamicRes.OperationMode");
 +        if (!g_pct[0].off) { if (dm_ue_cvar("t.MaxFPS")) LOG("[RED] main: Unreal r.ScreenPercentage not found by the rewriter (ue_cvar.py): DM_RENDER_SCALE=%s not applied", e ? e : "auto"); return; }
 +        scale = top = sc; state = 1; wait = AUTO_SETTLE;
-+        LOG("main: Unreal render scale %.2f%s: r.ScreenPercentage at main+%#llx%s", sc, autores ? ", Auto resolution between 0.60 and it (DM_AUTO_RES)" : " (DM_RENDER_SCALE)", (unsigned long long)g_pct[0].off, g_pct[1].off ? ", dynamic resolution's top too" : "");
++        LOG("main: Unreal render scale %.2f%s: r.ScreenPercentage at main+%#llx%s", sc, autores ? ", Auto resolution between 0.50 and it (DM_AUTO_RES)" : " (DM_RENDER_SCALE)", (unsigned long long)g_pct[0].off, g_pct[1].off ? ", dynamic resolution's top too" : "");
 +    }
 +    if (autores && (wait > 0 ? --wait, 0 : ++tick >= AUTO_EVERY)) {
 +        tick = 0;
-+        double g = nvn_recent_gpu_ms(AUTO_SPAN); int fps = nvn_game_fps();
-+        float nx = dm_ue_auto_res_step(scale, top, g, fps);
++        double g = nvn_recent_gpu_ms(AUTO_SPAN); int fps = nvn_game_fps(), warm = dm_thermal_now() >= 1;
++        float nx = dm_ue_auto_res_step(scale, top, g, fps, warm);
 +        if (nx != scale) {
 +            static int nauto;
-+            if (nauto < 60 || !(nauto % 50)) LOG("main: Auto resolution %.2f → %.2f (GPU %.1f ms a frame, budget %.1f ms at %d fps)", scale, nx, g, 1000.0 / fps, fps);
++            if (nauto < 60 || !(nauto % 50)) LOG("main: Auto resolution %.2f → %.2f (GPU %.1f ms a frame, budget %.1f ms at %d fps%s)", scale, nx, g, 1000.0 / fps * (warm ? AUTO_WARM : 1.0f), fps, warm ? ", phone warm" : "");
 +            nauto++; scale = nx; wait = AUTO_SETTLE;
 +        }
 +    }
@@ -6492,14 +6496,14 @@ index 7c59169fe..1fad6a27f 100644
  
  def adrp_page(w, pc):
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 3f5090c59..030c0a8bf 100644
+index 3f5090c59..578b206c5 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
 @@ -22,6 +22,7 @@ DM_AUDIO_LIVE_PCM	test	`=<file>`: `tests/t_audio_live.c` plays that file (16-bit
  DM_AUDIO_MUTE	player	`1` silences the game's sound while keeping the real Core Audio output path, callback pacing, buffer releases and `DM_AUDIO_DUMP` running (`0` unmuted, default). Toggled live from **Window › Mute Sound** (⌘⇧M) on the Mac and **Mute sound** in the iPhone/iPad in-game menu (where it also enables `AVAudioSessionCategoryOptionMixWithOthers` so other apps' audio keeps playing), and saved as `launcher.DM_AUDIO_MUTE`
  DM_AUDREN_RT	diagnostic	`0` keeps ordinary scheduling for the in-process audio renderer so its default real-time policy can be compared against it
  DM_AUDREN_TRACE	diagnostic	When set, the CPU audio renderer logs every update with the number of frames rendered since the previous one
-+DM_AUTO_RES	player	`1` (launcher: Auto resolution, Unreal games): moves the render scale between 0.60 and `DM_RENDER_SCALE` to hold the frame rate, from the frames' GPU time against the budget of 60, 40 or 30 fps (`hle_uecvar.c` `dm_ue_auto_res_step`); `0` off (default)
++DM_AUTO_RES	player	`1` (launcher: Auto resolution, Unreal games): moves the render scale between 0.50 and `DM_RENDER_SCALE` to hold the frame rate, from the frames' GPU time against the budget of 60, 40 or 30 fps with more headroom while the phone is warm (thermal fair or worse) (`hle_uecvar.c` `dm_ue_auto_res_step`); `0` off (default)
  DM_AV1_DAV1D	switch	`=1` decodes AV1 movies with dav1d even where VideoToolbox decodes AV1 (Apple M3 and A17 Pro on), to compare the two or to check the path older chips take (`hle_movie_av1.c`)
  DM_BOOTPROF	diagnostic	When set, logs boot timing: the loader's breakdown (mapping, relocation, probes), Metal library loading, pipeline creation, texture uploads and the first present
  DM_BUNDLE_ID	switch	Overrides the iOS app's bundle ID in `build_ipa.sh` (default `org.nxnative.<title ID in lowercase>`)

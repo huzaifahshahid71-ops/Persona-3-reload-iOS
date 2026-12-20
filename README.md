@@ -9,7 +9,8 @@ of the game.
 
 | Build | What changed | Result |
 |---|---|---|
-| P3R-V10 | **Auto resolution** (lowers the 3D resolution only in heavy scenes to keep the frame rate steady, on by default), **Button names** tags beside the touch keys (Touch controls › Button names), iPhone 17 Pro button removed | Built 2026-12-20; **current version**, not yet played |
+| P3R-V11 | Auto resolution reacts to heat (lowers sooner once the phone is warm, so iOS keeps the fast CPU cores) and can go down to 50% | Built 2026-12-20; **current version**, not yet played |
+| P3R-V10 | **Auto resolution** (lowers the 3D resolution only in heavy scenes to keep the frame rate steady, on by default), **Button names** tags beside the touch keys (Touch controls › Button names), iPhone 17 Pro button removed | Played: steady 60 until the phone warmed up (~80 s), then ~45 |
 | P3R-V9 | Latest upstream nxnative merged in, **40 FPS** mode, iPhone 17 Pro preset button | Played: saves load; docked 60 not steady (GPU-bound) |
 | P3R-V8 | Top-corner keys show their actions (Shift, Recover, Log, Camera) with icons | Played on iPhone (2026-12-15), works great |
 | P3R-V7 | ZL / L3 / R3 / R restyled and mirrored in the top corners, menu button can be hidden (three-finger tap shows it), Texture memory 25 MB to 1500 MB | Built |

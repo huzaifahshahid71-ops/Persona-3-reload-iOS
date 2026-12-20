@@ -55,11 +55,17 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
-## Current state (2026-12-20, V10)
+## Current state (2026-12-20, V11)
 
-- **P3R-V10 is built, not yet played.** V9 was played 2026-12-20: saves load (the save file must be named `SaveData001`, no extension), but docked 60 was not steady (GPU-bound), which V10's Auto resolution addresses.
+- **P3R-V11 is built, not yet played.** V10 was played: steady 60 until the phone warmed (see V11). Before that, V10: V9 was played 2026-12-20: saves load (the save file must be named `SaveData001`, no extension), but docked 60 was not steady (GPU-bound), which V10's Auto resolution addresses.
 - V9 builds on upstream nxnative `6a916734` (427 upstream commits merged into the V8 work; the patch base moved from `12f891ef`). The Python build scripts now need Python 3.10 or newer. A shader archive for one GPU (`--gpu g18p`) needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`), but V9 stays on `--gpu none`: shaders compile on each phone, for any iPhone.
 - Older sections below describe each version as it was when built.
+
+## V11 (2026-12-20 22:10)
+
+- V10 on the phone: a steady 60 for ~75 s (Auto resolution held 0.60-0.70), then at the first conversation the phone reached thermal *fair* (80 s after launch) and iOS moved the whole process to the efficiency cores (56% → 0% of CPU time on performance cores; the queue replay thread 4.5 ms at 3.2 GHz → 16.6 ms at 1.4 GHz). The frame rate fell to ~45 from the CPU side, while the GPU sat at 11-15 ms (18 ms peaks in the conversation at the 0.60 floor). Log: private `logs/phone-v10-docked60.log`.
+- **Auto resolution is heat-aware:** while `dm_thermal_now() >= 1` every budget fraction is scaled by 0.8 (more GPU headroom, less power, so the CPU keeps more of the phone's budget). The floor is now **0.50** (was 0.60). Simulated on the V10 conversation: 18.5 ms at 0.60 → 0.52 (13.7 ms), or 0.50 (12.8 ms) when warm.
+- Not yet confirmed on the phone. Suggested test besides: Handheld + 60 (less GPU work than docked).
 
 ## V10 (2026-12-20 21:50)
 
