@@ -1,5 +1,5 @@
 diff --git a/dm/games/040091C0232EE000/game.tsv b/dm/games/040091C0232EE000/game.tsv
-index c08c28a9d..036142860 100644
+index c08c28a9d..059504d97 100644
 --- a/dm/games/040091C0232EE000/game.tsv
 +++ b/dm/games/040091C0232EE000/game.tsv
 @@ -11,6 +11,8 @@ name	Persona 3 Reload
@@ -16,7 +16,7 @@ index c08c28a9d..036142860 100644
  depth_mode	zero
  fps_target	60
 +# the launcher starts at 30 fps with frame generation (shown at 60, cooler than real 60; what V1 played at): both stay the player's to change
-+launcher_default	DM_FPS_TARGET=30 DM_FRAMEGEN=1 DM_AUTO_RES=1
++launcher_default	DM_FPS_TARGET=30 DM_FRAMEGEN=1 DM_AUTO_RES=1 DM_NVN_ANISO_MAX=4
  
  # ---- Shader split ----
  shader_groups	GlobalShaderCache=global #Engine/=engine #xrd777/=game
@@ -100,7 +100,7 @@ index 047871842..542dd6b6a 100644
  
  
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 039a89d50..7397b3d2e 100644
+index 039a89d50..0a7ba9da0 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -7,7 +7,7 @@
@@ -112,7 +112,7 @@ index 039a89d50..7397b3d2e 100644
  #             mac-mic: a Mac app whose modules import a supported audio input open (polling or event-based InputStream, or legacy AudioIn);
  #             vi-hdr: main or an NRO imports nn::vi::QueryDisplayHdrStatus, as loader.c dm_game_imports reads them (the game can render HDR itself; HDR's Game's HDR is listed only with it);
  #             vi-res: main or an NRO imports nn::vi::QueryDisplayBufferMaxResolution, or nn::vi::ListDisplays / nn::oe::GetDefaultDisplayResolution on a Switch 2 SDK (spec: Ounce in sdk / subsdk*, as loader.c dm_sdk_ounce reads them);
-@@ -17,10 +17,13 @@
+@@ -17,10 +17,14 @@
  #   label, note  the setting's name and the line under it (may be empty; only for a setting with a cost: latency, memory, heat)
  #   meta      optional, key=value pairs separated by ; (settings.py META lists the keys; docs/frontends.md, The settings list, describes them):
  #             level=basic  a setting a front end shows first;  needs=<VAR>=<value>  a sub-setting, drawn only while the row that sets <VAR> has that value
@@ -125,10 +125,11 @@ index 039a89d50..7397b3d2e 100644
 +DM_AUTO_RES	toggle	-	0	fixups:UE_CVAR:r.ScreenPercentage	Game	Auto resolution	Lowers the 3D resolution only while a scene is too heavy for the frame rate (down to 50%, and sooner while the phone is warm, to keep it cooler), then raises it back up to Render scale. Keeps 60 fps steady in busy areas.	
 +DM_UE_TEXTURE_POOL	choice	0=Game's own,1500=1500 MB,1250=1250 MB,1000=1000 MB,700=700 MB,500=500 MB,300=300 MB,200=200 MB,100=100 MB,50=50 MB,25=25 MB	0	platform:ios&fixups:UE_CVAR:r.Streaming.PoolSize	Game	Texture memory	How much texture detail the game keeps loaded. Lower helps phones with 6 GB of memory or less avoid being closed by iOS; new and distant surfaces can stay blurry a little longer.
 +DM_UE_MIP_BIAS	choice	0=Full,1=Reduced,2=Low	0	platform:ios&fixups:UE_CVAR:r.Streaming.MipBias	Game	Texture detail	Leaves the sharpest level out of the game's textures: Reduced keeps about a quarter of their memory, Low a sixteenth. The biggest memory saving for phones that iOS closes after a few minutes; surfaces look softer up close.
++DM_NVN_ANISO_MAX	choice	0=Game's own,8=8x,4=4x,2=2x,1=Off	0	gfxapi:nvn	Game	Texture filtering	The most anisotropic filtering any texture gets. Lower saves GPU work (less heat, steadier frame rate); floors and walls seen at an angle look a little softer.	
  DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
  DM_DISPLAY_RES	choice	auto=Automatic,720=720p,1080=1080p,1440=1440p,2160=4K	auto	vi-res	Game	TV resolution	Higher renders more pixels: slower and warmer.	needs=DM_OPMODE=1
  DM_PRESENT_UPSCALE	choice	off=Standard,metalfx=MetalFX	off	always	Game	Upscaling	Uses more GPU time and can increase heat.
-@@ -36,10 +39,11 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
+@@ -36,10 +40,11 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
  DM_VIEWPORT_SCALE	range	0.60:1.00:0.05	1.00	platform:ios	Game	Picture size	Relative to Fit, in landscape.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_X	range	-1.00:1.00:0.25	0	platform:ios	Game	Horizontal position	Negative moves left; positive moves right.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negative moves up; positive moves down.	needs=DM_VIEWPORT_CUSTOM=1
@@ -193,6 +194,28 @@ index 38c962263..9f0c33a76 100644
      if (v && g_hz > 0) {
          if (was != 1) { atomic_store(&g_game_itv, 1); atomic_store(&g_itv2_since, 0); }   // VRR: the interval the game left set does not count (no 30 Hz link)
          return 1000000000ull / (uint64_t)v;
+diff --git a/dm/gfx/nvn/nvn_aniso.h b/dm/gfx/nvn/nvn_aniso.h
+index 9ab8a1ac7..1ee18d7b1 100644
+--- a/dm/gfx/nvn/nvn_aniso.h
++++ b/dm/gfx/nvn/nvn_aniso.h
+@@ -30,3 +30,17 @@ static inline int nvn_aniso_env(const char *e) {
+     if (!end || *end != '\0' || v < 2 || v > 16) return 0;
+     return (int)v;
+ }
++
++// DM_NVN_ANISO_MAX=<1..16> (launcher: Texture filtering): a ceiling on every sampler's anisotropy, the game's own value included (default off). Fewer anisotropic taps read
++// less texture memory in fragment-heavy passes, at the cost of sharpness on surfaces seen at a steep angle; 1 filters without anisotropy. Lowering it changes no sampler's
++// other results. From kid-with-sword-remake (cheemu21), whose iPhone builds run 4
++static inline float nvn_aniso_cap(float aniso, int cap) {
++    return cap >= 1 && aniso > (float)cap ? (float)cap : aniso;
++}
++static inline int nvn_aniso_cap_env(const char *e) {   // 0 (off) unless an exact integer in 1..16
++    if (!e || !*e) return 0;
++    char *end = NULL;
++    long v = strtol(e, &end, 10);
++    if (!end || *end != '\0' || v < 1 || v > 16) return 0;
++    return (int)v;
++}
 diff --git a/dm/gfx/nvn/nvn_mtl.h b/dm/gfx/nvn/nvn_mtl.h
 index d578f2d01..49f1ba0bb 100644
 --- a/dm/gfx/nvn/nvn_mtl.h
@@ -208,7 +231,7 @@ index d578f2d01..49f1ba0bb 100644
  void mtl_pool_add(const void *mem, uint64_t size);
  void mtl_pool_add_flags(const void *mem, uint64_t size, uint32_t flags);
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 619fd83d6..52a5695c2 100644
+index 619fd83d6..0171861d6 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -1,5 +1,6 @@
@@ -1080,7 +1103,31 @@ index 619fd83d6..52a5695c2 100644
          if (stv) {
              pf = MTLPixelFormatX32_Stencil8;
              // NVN's stencil mode exposes stencil on each component. Metal's view exposes it on red;
-@@ -32821,6 +33142,7 @@ static void draw_body(const p_draw *dw, const p_draw_idx *di) {
+@@ -15343,13 +15664,20 @@ static inline void samp_lod_clamp(float raw_min, float raw_max, float *out_min,
+     float lod_min, lod_max; samp_lod_clamp(p.lod_min, p.lod_max, &lod_min, &lod_max);
+     d.lodMinClamp = lod_min; d.lodMaxClamp = lod_max;
+     d.lodBias = p.lod_bias < -16 ? -16 : p.lod_bias > 15.99f ? 15.99f : p.lod_bias;   // SetLodBias: Maxwell's sampler bias, Metal 26's range [-16, 15.99]
+-    static int aniso_floor = -1;
++    static int aniso_floor = -1, aniso_cap = -1;
+     if (aniso_floor < 0) {
+         aniso_floor = nvn_aniso_env(getenv("DM_NVN_ANISO"));
+         if (aniso_floor) MLOG("DM_NVN_ANISO: surface samplers filter with anisotropy %d or more", aniso_floor);
+     }
+-    float aniso = nvn_aniso_floor(p.minf, p.magf, p.cmp_mode, p.reduction, p.lod_min, p.lod_max, p.aniso, aniso_floor);
+-    NSUInteger game_aniso = p.aniso < 1 ? 1 : p.aniso > 16 ? 16 : (NSUInteger)p.aniso;
++    if (aniso_cap < 0) {
++        aniso_cap = nvn_aniso_cap_env(getenv("DM_NVN_ANISO_MAX"));
++        if (aniso_cap) MLOG("DM_NVN_ANISO_MAX: every sampler filters with anisotropy %d at most", aniso_cap);
++    }
++    // the cap applies to the game's own value too, so the single-level twin below (game_aniso) is kept only where DM_NVN_ANISO raised a sampler above its capped value
++    float aniso = nvn_aniso_cap(nvn_aniso_floor(p.minf, p.magf, p.cmp_mode, p.reduction, p.lod_min, p.lod_max, p.aniso, aniso_floor), aniso_cap);
++    float game_capped = nvn_aniso_cap(p.aniso, aniso_cap);
++    if (aniso_cap && p.aniso > aniso) { static int top, ncap; ncap++; if (p.aniso > top) { top = (int)p.aniso; MLOG("DM_NVN_ANISO_MAX: sampler ID %d asks anisotropy %d, filtered at %d (highest asked so far; %d samplers capped)", sid, (int)p.aniso, (int)aniso, ncap); } }
++    NSUInteger game_aniso = game_capped < 1 ? 1 : game_capped > 16 ? 16 : (NSUInteger)game_capped;
+     d.maxAnisotropy = aniso < 1 ? 1 : aniso > 16 ? 16 : (NSUInteger)aniso;
+     if (p.cmp_mode) d.compareFunction = (MTLCompareFunction)(p.cmp_func - 1);
+     // Reduction (NVN 1 min / 2 max): the minimum or maximum of the texels a filtered sample covers, per channel (Metal 26). Pokémon Legends: Z-A builds its depth pyramid with a min sampler
+@@ -32821,6 +33149,7 @@ static void draw_body(const p_draw *dw, const p_draw_idx *di) {
  // as a draw does, and the prewarm builds the common one
  typedef struct { const void *cs; uintptr_t off; } cps_key;
  static nvn_hmap g_cps = {.klen = sizeof(cps_key)};
@@ -1088,7 +1135,7 @@ index 619fd83d6..52a5695c2 100644
  static nvn_hmap g_cps_evict = {.klen = sizeof(cps_key)}, g_cps_warm = {.klen = sizeof(cps_key)};
  // Proactive two-generation (hot / warm) rotation for archive-backed Metal 4 pipelines (#4223):
  // AGX allocates compiled shader variants in 16 MiB GPU slabs and never unmaps allocated slabs,
-@@ -33435,6 +33757,7 @@ static void copy_t2b(const p_copy_b2t *c, uint32_t size) {
+@@ -33435,6 +33764,7 @@ static void copy_t2b(const p_copy_b2t *c, uint32_t size) {
      g_wr_epoch++; g_mdx_epoch++;
      id<MTLTexture> t = tex_mtl_all(c->tex);
      if (!t) return;
@@ -1096,7 +1143,7 @@ index 619fd83d6..52a5695c2 100644
      unsigned level = c->has_view && c->view.set_levels ? c->view.base_level : 0, layer0 = c->has_view && c->view.set_layers ? c->view.min_layer : 0;
      if (level == 0) ua_before_read(c->tex, t);
      int bw, bh, bpb = nvn_fmt_bpb(c->tex->d.format, &bw, &bh);
-@@ -33579,6 +33902,7 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
+@@ -33579,6 +33909,7 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
      id<MTLTexture> mt = tex_mtl_(t, &in_storage); AP_E(4);
      if (in_storage) { read_texels_storage(t, level, layer0, r, dst, row, img); return; }
      if (!mt || !tex_level_ok(mt, level, "CPU readback") || !fam_is_valid(mt)) { memset(dst, 0, img * nz); return; }
@@ -1104,7 +1151,7 @@ index 619fd83d6..52a5695c2 100644
      mtl_finish_gpu_at(WS_READTEX);
      int rgb3 = rgb3_comp_bytes(t->d.format);
      size_t mwb = rgb3 ? (size_t)r->width * (size_t)rgb3 * 4u : wb;
-@@ -33671,6 +33995,33 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
+@@ -33671,6 +34002,33 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
      if (is3d && passdump()) { const char *dd = getenv("DM_NVN_CBDUMP"); if (dd) {   // the source bytes of a 3D upload, beside the uniform dumps (F<frame>_c3d_<serial>.bin)
          char p[1024]; snprintf(p, sizeof p, "%s/F%llu_c3d_%llu.bin", dd, (unsigned long long)atomic_load(&g_cur_frame), (unsigned long long)c->tex->serial);
          FILE *f = fopen(p, "wb"); if (f) { fwrite((const uint8_t *)sb.contents + mo, 1, img * nz, f); fclose(f); } } }
@@ -1138,7 +1185,7 @@ index 619fd83d6..52a5695c2 100644
      int rgb3 = rgb3_comp_bytes(c->tex->d.format);
      uint64_t gsrc = sb.gpuAddress + mo; size_t grow = row, gimg = img;   // the guest's bytes, the storage's order (gsb_store_buf)
      if (rgb3) {
-@@ -33736,6 +34087,35 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
+@@ -33736,6 +34094,35 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
      fb_snap_invalidate(c->tex->serial);
  }
  
@@ -1174,7 +1221,7 @@ index 619fd83d6..52a5695c2 100644
  // Texture copies a blit cannot do -- a format change, a scaled region or a mirrored one (MIRROR_X / MIRROR_Y) (Link's Awakening converts its 1408x792 RG11B10F scene to RGBA16F every frame; Super Mario 3D World scales 1920x1080 to 1280x720
  // when leaving the title): one render pass per layer that draws the source region into the destination region, nearest or (LINEAR_FILTER) bilinear. Float, unorm and sRGB formats only, 2D / 2D array,
  // destinations that can be render targets; anything else returns 0 and keeps the red line. Depth (Depth32Float / Depth32Float_Stencil8 / Depth16Unorm into the same format; Kirby Air Riders halves a 4096x4096 Depth16Unorm shadow map) is drawn by writing depth from the fragment shader,
-@@ -33929,7 +34309,8 @@ static void draw_tex(const p_draw_tex *c) {
+@@ -33929,7 +34316,8 @@ static void draw_tex(const p_draw_tex *c) {
  // turns pairs off, for an A/B test
  static int bcp_on(void) {
      static int on = -1;
@@ -1184,7 +1231,7 @@ index 619fd83d6..52a5695c2 100644
      return on;
  }
  // A texture's side of a pair: its bytes a texel or a block (8 or 16), negated for a BC format; 0 for none
-@@ -34982,6 +35363,12 @@ static void ua_prepare_shader(NvShader *sh, int st) {
+@@ -34982,6 +35370,12 @@ static void ua_prepare_shader(NvShader *sh, int st) {
      PD("t src=%llu lv%u sl%u xyz=%d,%d,%d dst=%llu lv%u sl%u xyz=%d,%d,%d size=%d,%d,%d", c->src->serial, sl, sz0, c->sr.xoffset, c->sr.yoffset, c->sr.zoffset,
         c->dst->serial, dl, dz0, c->dr.xoffset, c->dr.yoffset, c->dr.zoffset, c->sr.width, c->sr.height, c->sr.depth);
      int s3 = c->src->d.target == 2, d3 = c->dst->d.target == 2, nz = c->sr.depth ? c->sr.depth : 1;
@@ -1197,7 +1244,7 @@ index 619fd83d6..52a5695c2 100644
      // The draw path renders into the destination: one made without render-target use (packaged) gets it first, as a whole-level clear does (Paper Mario: The Thousand-Year Door copies a
      // 128x128 RGBA8 render target into an RG8 texture, mirrored in Y)
      if ((c->sr.width != c->dr.width || c->sr.height != c->dr.height || s.pixelFormat != d.pixelFormat || (c->flags & (NVN_COPY_FLAGS_MIRROR_X_BIT | NVN_COPY_FLAGS_MIRROR_Y_BIT))) && !s3 && !d3
-@@ -35861,7 +36248,21 @@ static cctx_t cctx_take(void) {
+@@ -35861,7 +36255,21 @@ static cctx_t cctx_take(void) {
  }
  // When the game itself asks for 30 fps (pacing by the game's present interval, interval 2, hle_nvn.c) the display link runs at 30 Hz too: games whose logic counts frames, such as Engage, are not pulled up to 60 fps by the display link on iOS
  __attribute__((weak)) int nvn_game_fps(void) { return 60; }   // hle_nvn.c provides the strong definition
@@ -1220,7 +1267,7 @@ index 619fd83d6..52a5695c2 100644
  // Hand a submission to the GPU in segments (DM_NVN_CUT=draw count, 0 = off; default 64): when the game holds back the next frame's submit until this frame's GPU work is done (The Legend of Zelda: Breath of the Wild: the main thread's nvnSyncWait on the fence of the frame just submitted),
  // the GPU sits idle for the milliseconds the host spends translating inside the submit (in the shrine each frame is GPU 13 ms + translation 7 ms back to back). Each time this many draws have accumulated, the command buffer encoded so far is committed between two passes: the GPU runs the earlier passes while the CPU translates the later ones.
  // Cut only when no encoder is open and no pass is deferred / merged / hoisted; commit this batch's uploads first (later draws use them). The fence signal and completion work stay on the last segment only: the queue executes in commit order and every encoder starts with a queue barrier
-@@ -36134,6 +36535,87 @@ static void clear_ds_tri(const p_clear_ds *c) {
+@@ -36134,6 +36542,87 @@ static void clear_ds_tri(const p_clear_ds *c) {
         (unsigned long)sc.x, (unsigned long)sc.y, (unsigned long)sc.width, (unsigned long)sc.height);
  }
  
@@ -1308,7 +1355,7 @@ index 619fd83d6..52a5695c2 100644
  static int draw_copy_overlap(uint64_t a, uint64_t n, uint64_t b, uint64_t m) {
      return n && m && (a <= b ? b - a < n : a - b < m);
  }
-@@ -37337,6 +37819,23 @@ static void hdr_layer_update(MTLPixelFormat src) {
+@@ -37337,6 +37826,23 @@ static void hdr_layer_update(MTLPixelFormat src) {
  // The rectangle of the canvas (dw x dh) the picture (pw x ph) is drawn into: the picture's aspect ratio kept and centred, black bars in the rest (no stretching when the screen's ratio
  // differs from the game's, e.g. iPhone about 19.5:9 against the game's 16:9); when the ratios differ by under 1 % (the remainder from a game width that is a multiple of 8 in the
  // full-screen setup, e.g. 1952x900 against 2868x1320 differs by 0.17 %) the whole canvas, leaving no border of a few pixels
@@ -1332,7 +1379,7 @@ index 619fd83d6..52a5695c2 100644
  static MTLViewport present_viewport(double pw, double ph, double dw, double dh) {
      double s = fmin(dw / pw, dh / ph), w = round(pw * s), h = round(ph * s);   // the size first: pw * s can land a hair over the canvas (1600 * 1710 / 1600 = 1710.0000000000002) and floor of half the negative rest put the picture at x = -1, its first column off the left edge
      MTLViewport vp = {floor((dw - w) / 2), floor((dh - h) / 2), w, h, 0, 1};
-@@ -37367,6 +37866,7 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
+@@ -37367,6 +37873,7 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
      double dw = dst.width, dh = dst.height, pw, ph;
      present_shape(&pw, &ph);
      MTLViewport vp = present_viewport(pw, ph, dw, dh);
@@ -1340,7 +1387,7 @@ index 619fd83d6..52a5695c2 100644
      NSUInteger cx = r[0], cy = r[1], cw = r[2], ch = r[3];
      static uint64_t last_crop[8]; uint64_t meta[8] = {src.width, src.height, cx, cy, cw, ch, dst.width, dst.height};
      if (memcmp(meta, last_crop, sizeof meta)) { memcpy(last_crop, meta, sizeof meta);
-@@ -37781,6 +38281,7 @@ static int present_encode_m4(id<MTL4CommandBuffer> cb, id<MTLTexture> src, id<MT
+@@ -37781,6 +38288,7 @@ static int present_encode_m4(id<MTL4CommandBuffer> cb, id<MTLTexture> src, id<MT
      double dw = dst.width, dh = dst.height, pw, ph;
      present_shape(&pw, &ph);
      MTLViewport vp = present_viewport(pw, ph, dw, dh);
@@ -1637,6 +1684,23 @@ index 000000000..c41e34677
 +    }
 +    dm_probe_line(out, ctx, "ASTC HDR: Metal has no query; a nonzero ASTC 4x4 HDR tile above (and Apple6 or later) is the sign that the GPU offers the format");
 +} }
+diff --git a/dm/gfx/tests/t_aniso.c b/dm/gfx/tests/t_aniso.c
+index e28788b21..27b1cbfc7 100644
+--- a/dm/gfx/tests/t_aniso.c
++++ b/dm/gfx/tests/t_aniso.c
+@@ -25,6 +25,12 @@ int main(void) {
+           nvn_aniso_env("2") == 2 && nvn_aniso_env("8") == 8 && nvn_aniso_env("16") == 16 &&
+           nvn_aniso_env("17") == 0 && nvn_aniso_env("8x") == 0 && nvn_aniso_env("x") == 0,
+           "the switch takes exact integers 2 to 16, anything else is off");
++    CHECK(nvn_aniso_cap(16, 4) == 4 && nvn_aniso_cap(4, 4) == 4 && nvn_aniso_cap(2, 4) == 2 && nvn_aniso_cap(8, 1) == 1, "the ceiling lowers higher values only");
++    CHECK(nvn_aniso_cap(16, 0) == 16, "no ceiling: the value stays");
++    CHECK(nvn_aniso_cap(nvn_aniso_floor(5, 1, 0, 0, 0, 16, 1, 8), 4) == 4, "a ceiling under the floor wins");
++    CHECK(nvn_aniso_cap_env(NULL) == 0 && nvn_aniso_cap_env("") == 0 && nvn_aniso_cap_env("0") == 0 && nvn_aniso_cap_env("1") == 1 &&
++          nvn_aniso_cap_env("4") == 4 && nvn_aniso_cap_env("16") == 16 && nvn_aniso_cap_env("17") == 0 && nvn_aniso_cap_env("4x") == 0,
++          "DM_NVN_ANISO_MAX takes exact integers 1 to 16, anything else is off");
+     printf("aniso: %s\n", fails ? "FAILED" : "passed");
+     return fails != 0;
+ }
 diff --git a/dm/gfx/tests/t_bc7astc_hw.m b/dm/gfx/tests/t_bc7astc_hw.m
 new file mode 100644
 index 000000000..2bdacd51b
@@ -4736,10 +4800,10 @@ index 81916c7ca..096d11bb7 100644
      romfs_id want, got;
      int rc = romfs_id_check([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs.id"].fileSystemRepresentation,
 diff --git a/dm/ios/Sources/player_env.h b/dm/ios/Sources/player_env.h
-index 9dfa7c85a..b5eaa227d 100644
+index 9dfa7c85a..85190258f 100644
 --- a/dm/ios/Sources/player_env.h
 +++ b/dm/ios/Sources/player_env.h
-@@ -11,38 +11,40 @@ static inline int dm_player_diagnostic_key(const char *key) {
+@@ -11,41 +11,44 @@ static inline int dm_player_diagnostic_key(const char *key) {
      static const char *const allowed[] = {
          "DM_ALBUM_DIR", "DM_AMIIBO", "DM_AOC_DIR", "DM_AOC_OWNED",
          "DM_AOC_UE_SHADERS", "DM_AUDIO", "DM_AUDIO_CHANNELS", "DM_AUDIO_MUTE",
@@ -4769,12 +4833,6 @@ index 9dfa7c85a..b5eaa227d 100644
 -        "DM_ROMFS", "DM_ROMFS_OVERLAY", "DM_ROOT", "DM_ROTATION",
 -        "DM_RUMBLE", "DM_RUMBLE_GAIN", "DM_RUMBLE_MIN", "DM_SAVE",
 -        "DM_SAVED_CHOICES", "DM_SAVE_BACKUPS", "DM_SAVE_SYNC", "DM_SCREEN",
--        "DM_SCREEN_MATCH", "DM_SDCARD", "DM_SHAKE_G", "DM_SHARED_FONT",
--        "DM_SHARED_FONT_EXT", "DM_SHOW_FPS", "DM_SIX_DELAY", "DM_SPIN",
--        "DM_SPIN_POLL", "DM_STEAM_OVERLAY_PRESENT", "DM_STEAM_PAD", "DM_STICK_DEADZONE_L",
--        "DM_STICK_DEADZONE_R", "DM_STICK_MOTION", "DM_SW2", "DM_SW2_HOST",
--        "DM_SW2_MOTION", "DM_SW2_MOTION_SIDE", "DM_SYSTEM_DIR", "DM_TEMP",
--        "DM_THERMAL_CAP", "DM_TOUCH_HAPTICS", "DM_UE_TEXTURE_POOL", "DM_UPSCALER",
 +        "DM_AUTO_RES", "DM_AV1_DAV1D", "DM_CHEATS", "DM_CHEATS_ANY_BUILD",
 +        "DM_CHEATS_ON", "DM_CHEATS_WINDOW", "DM_CTRL_PROMPT_TEXT", "DM_DISPLAY_RES",
 +        "DM_DS3", "DM_DYNAMIC_RESOLUTION", "DM_EVENTS", "DM_EXEFS_PATCHES",
@@ -4790,28 +4848,36 @@ index 9dfa7c85a..b5eaa227d 100644
 +        "DM_MENU_BUTTON", "DM_METAL_HUD", "DM_MIC", "DM_MIC_DEVICE",
 +        "DM_MIC_GAIN", "DM_MOTION", "DM_MOTION_HID", "DM_NDVE_ENGINE",
 +        "DM_NETWORK", "DM_NICK", "DM_NO_BC_ASTC", "DM_NO_BC_ASTC_KEEP",
-+        "DM_NO_BC_ASTC_KEEP_TABLE", "DM_NO_BC_BC7", "DM_NVN_ANISO", "DM_NVN_ENC_THREAD",
-+        "DM_OPMODE", "DM_PAD_BACKGROUND", "DM_PAD_IDENTICAL", "DM_PAD_LETTERS",
-+        "DM_PAD_MAP", "DM_PAD_MERGE", "DM_PAD_PRESS_TO_JOIN", "DM_PAUSE_ON_FOCUS_LOSS",
-+        "DM_PHONE_MOTION", "DM_PREEMPT", "DM_PRESENT_DEPTH", "DM_PRESENT_DRAIN",
-+        "DM_PRESENT_FIFO", "DM_PRESENT_HZ", "DM_PRESENT_INTERVAL", "DM_PRESENT_LATCH",
-+        "DM_PRESENT_LATENCY", "DM_PRESENT_LINK", "DM_PRESENT_QUEUE", "DM_PRESENT_SCREEN",
-+        "DM_PRESENT_SNAP", "DM_PRESENT_UPSCALE", "DM_PRO_STICKS", "DM_PSO_ARCHIVE",
-+        "DM_PSO_HYBRID", "DM_PSO_MANIFEST", "DM_PSO_MTL4", "DM_PSO_PAIRS",
-+        "DM_PSO_PREBUILD", "DM_PSO_PREPARE", "DM_PSO_PREPARE_THREADS", "DM_PSO_USER",
-+        "DM_PSO_WARM_MAX", "DM_RENDER_SCALE", "DM_ROMFS", "DM_ROMFS_OVERLAY",
-+        "DM_ROOT", "DM_ROTATION", "DM_RUMBLE", "DM_RUMBLE_GAIN",
-+        "DM_RUMBLE_MIN", "DM_SAVE", "DM_SAVED_CHOICES", "DM_SAVE_BACKUPS",
-+        "DM_SAVE_SYNC", "DM_SCREEN", "DM_SCREEN_FILL", "DM_SCREEN_MATCH",
-+        "DM_SDCARD", "DM_SHAKE_G", "DM_SHARED_FONT", "DM_SHARED_FONT_EXT",
-+        "DM_SHOW_FPS", "DM_SIX_DELAY", "DM_SPIN", "DM_SPIN_POLL",
-+        "DM_STEAM_OVERLAY_PRESENT", "DM_STEAM_PAD", "DM_STICK_DEADZONE_L", "DM_STICK_DEADZONE_R",
-+        "DM_STICK_MOTION", "DM_SW2", "DM_SW2_HOST", "DM_SW2_MOTION",
-+        "DM_SW2_MOTION_SIDE", "DM_SYSTEM_DIR", "DM_TEMP", "DM_THERMAL_CAP",
-+        "DM_TOUCH_HAPTICS", "DM_UE_MIP_BIAS", "DM_UE_TEXTURE_POOL", "DM_UPSCALER",
-         "DM_USER", "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X",
-         "DM_VIEWPORT_Y", "DM_VRR", "DM_VSYNC_HZ", "DM_WINDOW",
-         "DM_WINDOWLESS_ROLE", "DM_WINDOW_TOP", "DM_XUSB", "DM_YIELD_BACKOFF",
++        "DM_NO_BC_ASTC_KEEP_TABLE", "DM_NO_BC_BC7", "DM_NVN_ANISO", "DM_NVN_ANISO_MAX",
++        "DM_NVN_ENC_THREAD", "DM_OPMODE", "DM_PAD_BACKGROUND", "DM_PAD_IDENTICAL",
++        "DM_PAD_LETTERS", "DM_PAD_MAP", "DM_PAD_MERGE", "DM_PAD_PRESS_TO_JOIN",
++        "DM_PAUSE_ON_FOCUS_LOSS", "DM_PHONE_MOTION", "DM_PREEMPT", "DM_PRESENT_DEPTH",
++        "DM_PRESENT_DRAIN", "DM_PRESENT_FIFO", "DM_PRESENT_HZ", "DM_PRESENT_INTERVAL",
++        "DM_PRESENT_LATCH", "DM_PRESENT_LATENCY", "DM_PRESENT_LINK", "DM_PRESENT_QUEUE",
++        "DM_PRESENT_SCREEN", "DM_PRESENT_SNAP", "DM_PRESENT_UPSCALE", "DM_PRO_STICKS",
++        "DM_PSO_ARCHIVE", "DM_PSO_HYBRID", "DM_PSO_MANIFEST", "DM_PSO_MTL4",
++        "DM_PSO_PAIRS", "DM_PSO_PREBUILD", "DM_PSO_PREPARE", "DM_PSO_PREPARE_THREADS",
++        "DM_PSO_USER", "DM_PSO_WARM_MAX", "DM_RENDER_SCALE", "DM_ROMFS",
++        "DM_ROMFS_OVERLAY", "DM_ROOT", "DM_ROTATION", "DM_RUMBLE",
++        "DM_RUMBLE_GAIN", "DM_RUMBLE_MIN", "DM_SAVE", "DM_SAVED_CHOICES",
++        "DM_SAVE_BACKUPS", "DM_SAVE_SYNC", "DM_SCREEN", "DM_SCREEN_FILL",
+         "DM_SCREEN_MATCH", "DM_SDCARD", "DM_SHAKE_G", "DM_SHARED_FONT",
+         "DM_SHARED_FONT_EXT", "DM_SHOW_FPS", "DM_SIX_DELAY", "DM_SPIN",
+         "DM_SPIN_POLL", "DM_STEAM_OVERLAY_PRESENT", "DM_STEAM_PAD", "DM_STICK_DEADZONE_L",
+         "DM_STICK_DEADZONE_R", "DM_STICK_MOTION", "DM_SW2", "DM_SW2_HOST",
+         "DM_SW2_MOTION", "DM_SW2_MOTION_SIDE", "DM_SYSTEM_DIR", "DM_TEMP",
+-        "DM_THERMAL_CAP", "DM_TOUCH_HAPTICS", "DM_UE_TEXTURE_POOL", "DM_UPSCALER",
+-        "DM_USER", "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X",
+-        "DM_VIEWPORT_Y", "DM_VRR", "DM_VSYNC_HZ", "DM_WINDOW",
+-        "DM_WINDOWLESS_ROLE", "DM_WINDOW_TOP", "DM_XUSB", "DM_YIELD_BACKOFF",
++        "DM_THERMAL_CAP", "DM_TOUCH_HAPTICS", "DM_UE_MIP_BIAS", "DM_UE_TEXTURE_POOL",
++        "DM_UPSCALER", "DM_USER", "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE",
++        "DM_VIEWPORT_X", "DM_VIEWPORT_Y", "DM_VRR", "DM_VSYNC_HZ",
++        "DM_WINDOW", "DM_WINDOWLESS_ROLE", "DM_WINDOW_TOP", "DM_XUSB",
++        "DM_YIELD_BACKOFF",
+     };
+     size_t lo = 0, hi = sizeof allowed / sizeof *allowed;
+     while (lo < hi) {
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
 index 6b97aa55c..b4bcd99ab 100755
 --- a/dm/ios/tools/build_ipa.sh
@@ -6496,7 +6562,7 @@ index 7c59169fe..1fad6a27f 100644
  
  def adrp_page(w, pc):
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 3f5090c59..578b206c5 100644
+index 3f5090c59..83e8c18e0 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
 @@ -22,6 +22,7 @@ DM_AUDIO_LIVE_PCM	test	`=<file>`: `tests/t_audio_live.c` plays that file (16-bit
@@ -6537,7 +6603,7 @@ index 3f5090c59..578b206c5 100644
  DM_METAL_CAPTURE	diagnostic	`=1` makes `build_ipa.sh` produce a build that can write GPU frame captures (`MetalCaptureEnabled` in `Info.plist`), for `DM_GPU_CAPTURE`
  DM_METAL_HUD	player	`1` shows Apple's Metal performance HUD over the game (frame rate, frame and GPU time, memory)
  DM_MIC	player	`1` lets a game use the Mac's microphone through SDK polling input streams or legacy AudioIn, after macOS grants access. Off by default. A packed Mac app asks before launching the host, including with the settings window hidden
-@@ -160,6 +165,11 @@ DM_MSL_LIB_COPY	diagnostic	`1` disables whole-image slicing and copies every `.m
+@@ -160,11 +165,17 @@ DM_MSL_LIB_COPY	diagnostic	`1` disables whole-image slicing and copies every `.m
  DM_NDVE_ENGINE	switch	`0` runs the movie networks the host takes (Ocarina of Time's title and opening movies, Tears of the Kingdom – Switch 2 Edition's cutscenes, Metroid Prime 4: Beyond – Nintendo Switch 2 Edition's cinematics) as the games' translated dispatches instead of the host's kernels (dm/gfx/msl/ndve_engine.metal, on by default: the network's own picture at about a quarter of a movie frame's GPU time on an M2 Pro, half on an M4 Pro); `ab` alternates with DM_AB; `check` runs the game's dispatches and the host's network beside them and logs every 300 frames how many texels of the two differ, and how many by more than 1/255. The host's kernels take only the models they were written for, bound by their shaders' keys and their weights' layout (docs/reference/shaders.md, The NDVE movie network by the host)
  DM_NETWORK	player	`lan` carries the game's LAN sockets (`IP_TTL=1`, on-link isolation, additive broadcast + peer fanout), discovers other players on Wi-Fi (`lan_discovery.m`; wired peers or a Switch running `ldn_mitm` can be entered via `DM_LAN_PEERS`; the launcher asks for local network access), runs `nn::ldn` local wireless over the LAN (`hle_ldn.c`, `ldn_mitm` UDP/TCP 11452 protocol, AP and station roles), allows `nn::pctl` free communication and `nn::friends` play-history keys, honors `nn::nifm::SetLocalNetworkMode`, and resolves numeric IP literals locally; `online` enables unrestricted IPv4 sockets without on-link isolation or discovery plus cancellable system IPv4 DNS resolution (`hle_net_resolve.c`), `nn::ssl` TLS over guest sockets (`hle_ssl.c` / `hle_ssl_apple.m`, up to TLS 1.2 with `SecTrust`), `nn::pctl` free communication, and `nn::friends` play-history keys; `off` or unset does none of these (local UDP/EventFd only, no socket thread or timer). Nintendo online services stay offline, and `nn::ssl` stays offline in `off` and `lan`
  DM_NICK	switch	Overrides User 1's account nickname (otherwise User 1 uses its stored nickname in `<DM_SAVE>.users` or `Player`; Users 2–8 use their stored nicknames or `Player N`)
@@ -6549,7 +6615,13 @@ index 3f5090c59..578b206c5 100644
  DM_NRO_CAPTURE	diagnostic	folder: a `nn::ro::LoadModule` with no rewritten copy writes the image to `<folder>/<SHA-256>.nro` and ends the run (the NSP script's capture of an NRO the game decodes at run time)
  DM_NRO_DIR	path	folder of NROs the shader split reads like `main`, and in which it finds a CRA archive's file table (the NSP script sets it for a captured NRO)
  DM_NVN_ALIAS_SCOPE	switch	`0` begins every relaxed draw pass (`DM_NVN_BARRIER=game`) with the resource-alias flush, as before; by default a relaxed pass, or a draw in it, flushes only when it reads or overwrites heap memory another texture stored to since the last flush, or after a buffer-backed, sparse or storage write (`ad_pass`, `ad_draw` in `nvn_mtl.m`); `ab` alternates with the `DM_AB` phases; the 300-frame `[alias]` line counts the flushes
-@@ -269,7 +279,9 @@ DM_NVN_SKIP_MESH	diagnostic	`=1` drops every task and mesh draw, to measure what
+ DM_NVN_ALLOCPROF	diagnostic	`=1` charges Metal allocation growth to each replayed op type and function, and logs command allocator sizes and each new texture (serial, size, format, storage); `=2` also gives each main submission a fresh command allocator and reports command memory by operation, by encoder, by submission size and the indirect-count multi-draws encoded
+ DM_NVN_ANISO	player	`=<2..16>`: a floor on the anisotropy of NVN surface texture samplers (linear filter with mips; not nearest, comparison, min / max reduction or single-LOD samplers), keeping any higher game value; a texture view with a single mip level is still read with the game's own sampler (lookup tables, atlases, render targets); `0` or unset leaves the game's own value as on the console (`nvn_aniso.h`). Mac NVN launcher setting
++DM_NVN_ANISO_MAX	player	`=<1..16>` (launcher: Texture filtering): a ceiling on every NVN sampler's anisotropy, the game's own value included (`nvn_aniso.h` `nvn_aniso_cap`, from kid-with-sword-remake); `1` filters without anisotropy; unset or anything else leaves the value. Less texture reading in fragment-heavy passes, softer surfaces at a steep angle
+ DM_NVN_API	switch	`=<major>.<minor>` overrides the NVN API version `nvnDeviceGetInteger` reports (by default decided by the SDK version or the profile's `device_api`: 55.15 for SDK 11 and later, 53.313 before)
+ DM_NVN_ARENA_SHARE	diagnostic	`0` gives each submission per-frame arena blocks of its own, as before; by default a submission goes on in the 4 MB block the one before it ended in while that has room, so the blocks follow the bytes in flight, not the submissions in flight
+ DM_NVN_ARENA_TRIM	diagnostic	`0` keeps every per-frame arena block of 32 MB or less for the rest of the run, as before; by default one the GPU is done with goes once no submission has used it for 600 submissions, down to 4 blocks
+@@ -269,7 +280,9 @@ DM_NVN_SKIP_MESH	diagnostic	`=1` drops every task and mesh draw, to measure what
  DM_NVN_SLICE_MERGE	switch	`0` keeps passes into other layers of one array or cube texture level apart (on by default: they run as one layered pass)
  DM_NVN_SLICE_MRT	switch	`0` slice-merges only passes into one colour target of an array or cube texture, as before; by default passes into several colour targets that step through the same layer together, and into the depth planes of 3D textures, are merged too; `ab` alternates with `DM_AB`
  DM_NVN_SNAPRAW	diagnostic	`=1` makes `DM_NVN_TEXDUMP` also save each target's raw bytes, with a text header line, since converting an HDR target to an 8-bit image truncates
@@ -6559,7 +6631,7 @@ index 3f5090c59..578b206c5 100644
  DM_NVN_STALE_FLOAT	switch	`1` fills a new floating-point texture in a `CPU_NO_ACCESS` pool from its storage as it is, NaN and infinity included; by default storage with any non-finite float element starts the texture from zeros (`storage_has_nonfinite` in `nvn_mtl.m`)
  DM_NVN_SUB_IDLE_FB	diagnostic	`1` holds submissions while the commit feedback's count of command buffers still running is above zero, as the first version did (with `DM_NVN_ENC_THREAD` and `DM_NVN_SUB_MERGE` on; by default the encode thread reads whether the GPU has run out of its work from an event it signals after each of its commits, which the GPU writes as it gets there, before the feedback runs); `ab` alternates with the `DM_AB` phases, to measure it
  DM_NVN_SUB_MERGE	switch	`0` commits every submission in a command buffer of its own again (with `DM_NVN_ENC_THREAD`; by default a submission that ends while the GPU still runs an earlier command buffer is held, and the held ones are committed together when the GPU or the recorded work runs out, or before anything else goes to the queue); `ab` alternates with the `DM_AB` phases, to measure it
-@@ -359,6 +371,7 @@ DM_PROBE_HEAPRAW	diagnostic	Set: the probes' heap walk also prints the heap obje
+@@ -359,6 +372,7 @@ DM_PROBE_HEAPRAW	diagnostic	Set: the probes' heap walk also prints the heap obje
  DM_PROBE_HEAPWORDS	diagnostic	Set: the probes' heap walk also prints each used block's first two words
  DM_PROBE_LIMIT	diagnostic	Maximum printed hits per guest probe; 0 or absent leaves the count unlimited
  DM_PROBE_POLL	diagnostic	`=<address>[+<length>]` (hex, 4 bytes by default, up to 8): a host thread spins on the bytes and on each change snapshots every thread's pc, lr and frames, for writes the watch misses
@@ -6567,7 +6639,7 @@ index 3f5090c59..578b206c5 100644
  DM_PROBE_WATCH	diagnostic	`=<address>[+<length>]` (hex, 8 bytes by default): write-protects that host page and reports who writes these bytes, without a debugger
  DM_PROGRAM	switch	`=<index>`: the program of a game of several programs that a host over their profiles runs (default 0; `main.c` `dm_game_cur`)
  DM_PROGRAMS	path	Table of a game's programs on the Mac (`programs.tsv`: index, host, modules, run folder, environment): `oe::ExecuteProgram` starts the named one in this process's place; the NSP script's run command and the Mac app set it
-@@ -429,6 +442,7 @@ DM_SAVE_SYNC	player	Cloud saves: the folder whose `<title ID>/save.dmsync` (User
+@@ -429,6 +443,7 @@ DM_SAVE_SYNC	player	Cloud saves: the folder whose `<title ID>/save.dmsync` (User
  DM_SAVE_SYNC_CHOICE	switch	Cloud saves: set by a front end that asks the player when the cloud's save and this device's both changed (any value: a save that changed on both sides is replaced on neither without a choice); `ask`: no choice yet, `cloud:<hash>` brings in the cloud's save with that hash, `local:<hash>` sends this device's over the cloud's save with that hash (`local:none`: the cloud had none), `offline`: play without the cloud for this session (the host neither waits for it nor sends during play or after exit); unset, the newer save wins (dm/host/save_sync.c, docs/frontends.md)
  DM_SCHEME_NAME	switch	Set by `build_ipa.sh` itself for xcodegen's `project.yml`: the Xcode scheme name, `DmIOS`, or `<display name> (<title ID>)` for a project prepared with `--prepare-xcode`
  DM_SCREEN	switch	The screen the Mac window opens and goes fullscreen on: its display ID (`NSScreenNumber`), `#<n>` for its 0-based index in `NSScreen.screens`, or a case-insensitive part of its name; unset, macOS places it
@@ -6575,7 +6647,7 @@ index 3f5090c59..578b206c5 100644
  DM_SCREEN_MATCH	switch	`0` keeps the screen's refresh rate in fullscreen; by default a Mac screen whose rate is not a multiple of the game's frame rate switches to one that is (144 → 120 Hz), and a variable-refresh screen switches to a fixed-rate mode at a multiple (e.g. 240 → 120 Hz), except that a variable-refresh screen at a multiple of 120 Hz whose best fixed-rate candidate is below 120 Hz (120 Hz ProMotion) keeps its variable mode at 60 and 30 fps (with `DM_PRESENT_LINK` unset); `1` switches that screen to its fixed-rate mode too (ProMotion 120 → 60 Hz), for a comparison run
  DM_SDCARD	path	The SD card folder that `nn::fs::MountSdCard` and `MountSdCardForDebug` mount (default `$DM_ROOT/sdmc`, created on first mount and releasable on `Unmount`; the iOS app sets `Documents/sdmc`)
  DM_SF_TRACE	diagnostic	`=1` logs every request on the game's own HIPC client sessions that the host answers (`hle_sf.c`)
-@@ -473,6 +487,7 @@ DM_TEST_GEOMETRY_PRIMITIVE_ID	test	Path to the native t_geometry_primitive_id re
+@@ -473,6 +488,7 @@ DM_TEST_GEOMETRY_PRIMITIVE_ID	test	Path to the native t_geometry_primitive_id re
  DM_TEST_GPU_LOST	diagnostic	`=<n>` imitates the GPU access macOS revoked from the nth submission on: each submission's feedback reports `MTL4CommandQueueErrorAccessRevoked` and the GPU does not signal its fence, so the host stops presenting and the front end ends the game
  DM_TEST_KILL_AT	diagnostic	`=write:<n>` exits the process (`_exit(9)`) at the nth save write, imitating a kill mid-write
  DM_TEST_LINK_STALL	diagnostic	`=<start s>,<duration s>`: counting from the first present, pauses the display link at that point for that long, to check the present fallback
@@ -6583,7 +6655,7 @@ index 3f5090c59..578b206c5 100644
  DM_TEST_NO_METAL4	diagnostic	`=1` treats the GPU as one without Metal 4, as on a virtual Mac: the NVN layer starts only its classic part and drops every present
  DM_TEST_PRESENT_LAG	diagnostic	`=<every n>,<ms>[,<in a row>][;…]` sleeps that long before every nth present (and the ones after it in the run): a slow frame on demand
  DM_TEST_STUCK_DRAW	test	In t_pso_archive's SIGTERM and hand-over cases, holds a draw in the graphics layer (dm_gfx_enter with no leave) so the graceful exit's drain never returns
-@@ -485,8 +500,9 @@ DM_THRCPU	diagnostic	`=<tsv path>[,<seconds>]` writes each thread's CPU time (10
+@@ -485,8 +501,9 @@ DM_THRCPU	diagnostic	`=<tsv path>[,<seconds>]` writes each thread's CPU time (10
  DM_TOUCH_HAPTICS	player	`0` turns off the light haptic tap when a touch control is pressed (on by default); launcher setting
  DM_TOUCH_LOG	diagnostic	`=1` logs each touch-screen sample with touch points (sample, finger, position, attributes) and each gesture entry, up to 500 lines
  DM_T_DUMP	test	`tests/t_blend_zero.m` prints the red channel each draw stored, row by row

@@ -55,11 +55,17 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
-## Current state (2026-12-20, V11)
+## Current state (2026-12-20, V12)
 
-- **P3R-V11 is built, not yet played.** V10 was played: steady 60 until the phone warmed (see V11). Before that, V10: V9 was played 2026-12-20: saves load (the save file must be named `SaveData001`, no extension), but docked 60 was not steady (GPU-bound), which V10's Auto resolution addresses.
+- **P3R-V12 is built, not yet played** (V11 is on the phone, not yet reported). V10 was played: steady 60 until the phone warmed (see V11). Before that, V10: V9 was played 2026-12-20: saves load (the save file must be named `SaveData001`, no extension), but docked 60 was not steady (GPU-bound), which V10's Auto resolution addresses.
 - V9 builds on upstream nxnative `6a916734` (427 upstream commits merged into the V8 work; the patch base moved from `12f891ef`). The Python build scripts now need Python 3.10 or newer. A shader archive for one GPU (`--gpu g18p`) needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`), but V9 stays on `--gpu none`: shaders compile on each phone, for any iPhone.
 - Older sections below describe each version as it was when built.
+
+## V12 (2026-12-20 22:25)
+
+- **Texture filtering** (`DM_NVN_ANISO_MAX`, launcher: Game › Texture filtering; Game's own / 8x / 4x / 2x / Off; **4x by default for P3R** via `launcher_default`): a ceiling on every sampler's anisotropy (`nvn_aniso.h` `nvn_aniso_cap`, applied in `nvn_mtl.m` beside `DM_NVN_ANISO`'s floor; the single-level game twin compares against the capped game value). Ported from cheemu21's kid-with-sword-remake (Ocarina of Time on nxnative), whose iPhone builds run 4. Less texture reading per pixel → less GPU power/heat. The log names the highest anisotropy P3R asks for (`DM_NVN_ANISO_MAX: sampler ID … asks anisotropy …`).
+- Reviewed the rest of kid-with-sword-remake (to L10.5): its engine fixes are already upstream (per-range texture view generations 98286e7b4, a 32768-entry serial log instead of its 1024 ring); Deadline boost (os_workgroup) is gone from its newest code; Cool mode ≈ our Auto resolution; 12 GB alias region not needed (P3R ~3 GB). Not ported: L10.3 per-draw cache fix (fb40045cc), aimed at Ocarina's always write-pending OS lock page; needs a `DM_NVN_CPUPROF` run to see whether P3R has the same pattern.
+- V11 not yet reported on the phone.
 
 ## V11 (2026-12-20 22:10)
 
