@@ -1,5 +1,5 @@
 diff --git a/dm/games/040091C0232EE000/game.tsv b/dm/games/040091C0232EE000/game.tsv
-index c08c28a9d..7e942424f 100644
+index c08c28a9d..036142860 100644
 --- a/dm/games/040091C0232EE000/game.tsv
 +++ b/dm/games/040091C0232EE000/game.tsv
 @@ -11,6 +11,8 @@ name	Persona 3 Reload
@@ -16,7 +16,7 @@ index c08c28a9d..7e942424f 100644
  depth_mode	zero
  fps_target	60
 +# the launcher starts at 30 fps with frame generation (shown at 60, cooler than real 60; what V1 played at): both stay the player's to change
-+launcher_default	DM_FPS_TARGET=30 DM_FRAMEGEN=1
++launcher_default	DM_FPS_TARGET=30 DM_FRAMEGEN=1 DM_AUTO_RES=1
  
  # ---- Shader split ----
  shader_groups	GlobalShaderCache=global #Engine/=engine #xrd777/=game
@@ -100,7 +100,7 @@ index 047871842..542dd6b6a 100644
  
  
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 039a89d50..2b11c5afa 100644
+index 039a89d50..f9e34e0ba 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -7,7 +7,7 @@
@@ -112,7 +112,7 @@ index 039a89d50..2b11c5afa 100644
  #             mac-mic: a Mac app whose modules import a supported audio input open (polling or event-based InputStream, or legacy AudioIn);
  #             vi-hdr: main or an NRO imports nn::vi::QueryDisplayHdrStatus, as loader.c dm_game_imports reads them (the game can render HDR itself; HDR's Game's HDR is listed only with it);
  #             vi-res: main or an NRO imports nn::vi::QueryDisplayBufferMaxResolution, or nn::vi::ListDisplays / nn::oe::GetDefaultDisplayResolution on a Switch 2 SDK (spec: Ounce in sdk / subsdk*, as loader.c dm_sdk_ounce reads them);
-@@ -17,10 +17,12 @@
+@@ -17,10 +17,13 @@
  #   label, note  the setting's name and the line under it (may be empty; only for a setting with a cost: latency, memory, heat)
  #   meta      optional, key=value pairs separated by ; (settings.py META lists the keys; docs/frontends.md, The settings list, describes them):
  #             level=basic  a setting a front end shows first;  needs=<VAR>=<value>  a sub-setting, drawn only while the row that sets <VAR> has that value
@@ -122,12 +122,13 @@ index 039a89d50..2b11c5afa 100644
  DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
 -DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
 +DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE|fixups:UE_CVAR:r.ScreenPercentage	Game	Render scale		level=basic
++DM_AUTO_RES	toggle	-	0	fixups:UE_CVAR:r.ScreenPercentage	Game	Auto resolution	Lowers the 3D resolution only while a scene is too heavy for the frame rate (down to 60%), then raises it back up to Render scale. Keeps 60 fps steady in busy areas.	
 +DM_UE_TEXTURE_POOL	choice	0=Game's own,1500=1500 MB,1250=1250 MB,1000=1000 MB,700=700 MB,500=500 MB,300=300 MB,200=200 MB,100=100 MB,50=50 MB,25=25 MB	0	platform:ios&fixups:UE_CVAR:r.Streaming.PoolSize	Game	Texture memory	How much texture detail the game keeps loaded. Lower helps phones with 6 GB of memory or less avoid being closed by iOS; new and distant surfaces can stay blurry a little longer.
 +DM_UE_MIP_BIAS	choice	0=Full,1=Reduced,2=Low	0	platform:ios&fixups:UE_CVAR:r.Streaming.MipBias	Game	Texture detail	Leaves the sharpest level out of the game's textures: Reduced keeps about a quarter of their memory, Low a sixteenth. The biggest memory saving for phones that iOS closes after a few minutes; surfaces look softer up close.
  DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
  DM_DISPLAY_RES	choice	auto=Automatic,720=720p,1080=1080p,1440=1440p,2160=4K	auto	vi-res	Game	TV resolution	Higher renders more pixels: slower and warmer.	needs=DM_OPMODE=1
  DM_PRESENT_UPSCALE	choice	off=Standard,metalfx=MetalFX	off	always	Game	Upscaling	Uses more GPU time and can increase heat.
-@@ -36,10 +38,11 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
+@@ -36,10 +39,11 @@ DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves
  DM_VIEWPORT_SCALE	range	0.60:1.00:0.05	1.00	platform:ios	Game	Picture size	Relative to Fit, in landscape.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_X	range	-1.00:1.00:0.25	0	platform:ios	Game	Horizontal position	Negative moves left; positive moves right.	needs=DM_VIEWPORT_CUSTOM=1
  DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negative moves up; positive moves down.	needs=DM_VIEWPORT_CUSTOM=1
@@ -141,10 +142,22 @@ index 039a89d50..2b11c5afa 100644
  DM_RUMBLE_GAIN	range	0:16:0.5	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
  DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	Rumble cutoff
 diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
-index 38c962263..a1521a38b 100644
+index 38c962263..9f0c33a76 100644
 --- a/dm/gfx/nvn/hle_nvn.c
 +++ b/dm/gfx/nvn/hle_nvn.c
-@@ -3147,6 +3147,7 @@ static void dump_frame(void) {
+@@ -2787,6 +2787,11 @@ void dm_fstep_settle(void) { atomic_fetch_add(&g_fs_settle_seq, 1); }
+ static uint64_t g_fs_drain, g_fs_drain_late;
+ static _Atomic uint64_t g_screen_at;   // when the screen wait released the acquire of the frame being made (0 = it did not wait since the last present): the pacer takes the screen's phase
+ uint64_t dm_nvn_frame_count(void) { return g_frame; }
++double nvn_recent_gpu_ms(int n) {   // hle_uecvar.c's Auto resolution: a frame's mean GPU time over the last n frames whose time is known (8 frames back: completed), < 0 none
++    uint64_t f = g_frame; double sum = 0; int k = 0;
++    for (uint64_t d = 8; d < 8 + (uint64_t)n && f > d; d++) { double g = mtl_gpu_ms(f - d); if (g >= 0) { sum += g; k++; } }
++    return k ? sum / k : -1;
++}
+ extern uint64_t g_t0_ns;   // Host process start point (main.c; same base as the UIMSG timestamps)
+ uint64_t mtl_present_screen_wait(double period);   // nvn_mtl.m
+ int mtl_present_screen_wait_timeout(double period, uint64_t timeout_ns, uint64_t *waited_ns);   // nvn_mtl.m
+@@ -3147,6 +3152,7 @@ static void dump_frame(void) {
      else if (g_frame % 300 == 0) LOG("[nvn] frame %llu: %u functions %llu calls", g_frame, nfn, total);
      g_frame++; cs_dump();
  counts_done:
@@ -152,7 +165,7 @@ index 38c962263..a1521a38b 100644
      // Every 300 frames read resident memory for the graphics layer's memory report (mtl_mem_stat). Memory watchdog: when resident memory exceeds the cap, log a failure and exit on its own. On by default only on the Mac host (24 GB: runaway host memory
      // drags the whole machine into a kernel panic, which happened twice with other programs on the same machine), or set for tests with DM_MEM_CAP_GB=<integer>; the player's iOS app has no cap (exiting before the system kills it is pointless and only adds another kind of crash)
      if (g_frame % 300 == 0) { task_vm_info_data_t vi; mach_msg_type_number_t cnt = TASK_VM_INFO_COUNT;
-@@ -3679,7 +3680,7 @@ static int fps_present_cap(void) {
+@@ -3679,7 +3685,7 @@ static int fps_present_cap(void) {
      if (dm_fps_state || fps_high()) return fps_step_cap();
      if (g_present_cap < 0) {
          const char *e=getenv("DM_FPS_TARGET");int t=e?atoi(e):DM_GAME_FPS_TARGET;
@@ -161,7 +174,7 @@ index 38c962263..a1521a38b 100644
          if (g_present_cap && dm_fps_cut_active()) {
              LOG("[nvn] present interval stays the game's own (runtime frame-rate patch target %d fps; %s)", g_present_cap, e ? "DM_FPS_TARGET" : "game profile fps_target");
              g_present_cap=0;
-@@ -3816,7 +3817,9 @@ static int window_interval(const win_t *o) { present_cfg(o); if (!g_display_mode
+@@ -3816,7 +3822,9 @@ static int window_interval(const win_t *o) { present_cfg(o); if (!g_display_mode
  // The acquire's wait for the display link: the present interval's vsyncs (60 Hz units), or with VRR / present_interval display above 60 Hz (DM_PRESENT_HZ=120 on a 120 Hz link,
  // DM_PRESENT_LINK=2) one tick of the present rate, as many link ticks as that takes. Before, a 120 Hz link waited two ticks per frame there, and display mode never went past 60 fps
  static int g_link_hz_was, g_link_rate_was, g_link_rem;   // protected by acq_mu
@@ -172,7 +185,7 @@ index 38c962263..a1521a38b 100644
  static int link_ready(const win_t *o) {
      if (fps_high() || fstep_t120()) { int t = (present_itv(o) * mtl_link_rate() + 119) / 120; return mtl_link_ready_ticks(t < 1 ? 1 : t); }
      int hz = link_target_hz(), rate = mtl_link_rate();
-@@ -3854,6 +3857,7 @@ static uint64_t present_period(const win_t *o) {
+@@ -3854,6 +3862,7 @@ static uint64_t present_period(const win_t *o) {
      present_cfg(o);
      mtl_set_present_cap_fps(fps_present_cap());
      int v = nvn_vrr_fps(), was = atomic_load(&g_game_itv);
@@ -2360,10 +2373,18 @@ index 78d798d3b..a93784c2f 100644
      uint64_t fps_target_ptr;   // target rate at [main + fps_target_ptr] + fps_target_field (fps_target.py); 0 = none
      uint64_t lanoire_render_skip;   // native render-skip flag; the target field then holds L.A. Noire's clock in ticks/s
 diff --git a/dm/host/hle_uecvar.c b/dm/host/hle_uecvar.c
-index e575d5f1a..ca240293c 100644
+index e575d5f1a..c8aef6d8d 100644
 --- a/dm/host/hle_uecvar.c
 +++ b/dm/host/hle_uecvar.c
-@@ -18,17 +18,17 @@ uint64_t dm_ue_cvar(const char *name) {
+@@ -3,6 +3,7 @@
+ // fixups (UE_CVAR:<name>); the object holds at +0x10 the pointer to the variable's value, the game thread's copy, then the render thread's. Called on every present (hle_nvn.c)
+ #include "hle.h"
+ #include <mach/mach.h>
++#include <math.h>
+ #include <TargetConditionals.h>
+ 
+ static int rd(uint64_t a, void *out, size_t n) { vm_size_t got = 0; return a >= 0x1000 && vm_read_overwrite(mach_task_self(), (vm_address_t)a, n, (vm_address_t)out, &got) == KERN_SUCCESS && got == n; }
+@@ -18,17 +19,17 @@ uint64_t dm_ue_cvar(const char *name) {
  // device profile sets it (DRAGON QUEST VII Reimagined: 200 on the Switch, 1000 on Windows) and the streaming manager reads it again whenever it changes. The host raises a smaller
  // value the game sets to the target, whenever the game sets it back; a larger one, or -1 (no pool size: the engine sizes its pool otherwise), stays. The profile key applies on the
  // Mac; on iOS only DM_UE_TEXTURE_POOL turns it on (Documents/env.txt), until an iPhone run shows the memory fits. DM_UE_TEXTURE_POOL=0 leaves the game's value
@@ -2385,7 +2406,7 @@ index e575d5f1a..ca240293c 100644
          state = 1;
      }
      uint8_t *base = NULL;
-@@ -37,8 +37,83 @@ void dm_ue_cvar_tick(void) {
+@@ -37,8 +38,123 @@ void dm_ue_cvar_tick(void) {
      if (!base || !rd((uint64_t)(uintptr_t)(base + obj_off + 0x10), &val, sizeof val) || !val) return;   // not created yet
      for (int c = 0; c < 2; c++) {
          int32_t cur, *p = (int32_t *)(uintptr_t)(val + 4 * (uint64_t)c);
@@ -2400,23 +2421,58 @@ index e575d5f1a..ca240293c 100644
 +// Render scale (DM_RENDER_SCALE, the launcher's Render scale, 0.5 to 1.0): the 3D views at that fraction of the size the game picks. Unreal sizes them by r.ScreenPercentage, and,
 +// while its dynamic resolution runs (r.DynamicRes.OperationMode not 0), by a percentage between the Min and Max ones. The host keeps each copy (game thread, render thread) at
 +// the game's own value times the scale: a value the game writes again becomes its new own value. 1.0, unset, or a main without the variables leaves the game's sizes
++//
++// Auto resolution (DM_AUTO_RES=1, the launcher's Auto resolution): the scale moves between AUTO_MIN and the Render scale to hold the frame rate. Every AUTO_EVERY presents it takes
++// the mean GPU time of the last frames (nvn_recent_gpu_ms) against the frame budget (nvn_game_fps: 60, 40 or 30): above AUTO_HI of it the scale drops in one step to where the
++// pixels (scale squared) fit AUTO_FIT of the budget; under AUTO_LO it rises by AUTO_UP. After a change it waits AUTO_SETTLE presents, so the next reading has the new size.
 +typedef struct { const char *name; uint64_t off; float own[2], put[2]; int have[2]; } ue_pct;
 +static ue_pct g_pct[2] = { { "r.ScreenPercentage" }, { "r.DynamicRes.MaxScreenPercentage" } };
++__attribute__((weak)) double nvn_recent_gpu_ms(int n) { (void)n; return -1; }   // hle_nvn.c
++__attribute__((weak)) int nvn_game_fps(void) { return 60; }
++enum { AUTO_EVERY = 30, AUTO_SETTLE = 45, AUTO_SPAN = 30 };
++static const float AUTO_MIN = 0.6f, AUTO_HI = 0.92f, AUTO_FIT = 0.82f, AUTO_LO = 0.68f, AUTO_UP = 0.03f;
++float dm_ue_auto_res_step(float scale, float top, double gpu_ms, int fps) {   // the next scale (the same when it holds); exposed for t_uecvar.c
++    if (gpu_ms <= 0 || fps <= 0) return scale;
++    double budget = 1000.0 / fps;
++    if (gpu_ms > AUTO_HI * budget) {
++        float want = scale * (float)sqrt(AUTO_FIT * budget / gpu_ms);
++        if (want > scale - 0.02f) want = scale - 0.02f;
++        if (want < scale - 0.15f) want = scale - 0.15f;
++        return want < AUTO_MIN ? (scale > AUTO_MIN ? AUTO_MIN : scale) : want;
++    }
++    if (gpu_ms < AUTO_LO * budget && scale < top) { float up = scale + AUTO_UP; return up > top ? top : up; }
++    return scale;
++}
 +static void ue_render_scale_tick(void) {
-+    static int state = -1, nlog; static float scale; static uint64_t mode_off;
++    static int state = -1, nlog, autores, wait, tick; static float scale, top; static uint64_t mode_off;
 +    if (!state) return;
 +    if (state < 0) {
 +        state = 0;
-+        const char *e = getenv("DM_RENDER_SCALE"); if (!e) return;
-+        char *end; float sc = strtof(e, &end);
-+        if (end == e || *end || !(sc >= 0.5f && sc <= 1.0f)) { LOG("[RED] DM_RENDER_SCALE=%s: Unreal's render scale takes 0.5 to 1.0; keeping the game's size", e); return; }
-+        if (sc > 0.999f) return;
++        const char *e = getenv("DM_RENDER_SCALE"), *a = getenv("DM_AUTO_RES");
++        autores = a && !strcmp(a, "1");
++        if (!e && !autores) return;
++        float sc = 1.0f;
++        if (e) {
++            char *end; sc = strtof(e, &end);
++            if (end == e || *end || !(sc >= 0.5f && sc <= 1.0f)) { LOG("[RED] DM_RENDER_SCALE=%s: Unreal's render scale takes 0.5 to 1.0; keeping the game's size", e); sc = 1.0f; if (!autores) return; }
++        }
++        if (sc > 0.999f && !autores) return;
 +        int n = 0;
 +        for (int i = 0; i < 2; i++) n += !!(g_pct[i].off = dm_ue_cvar(g_pct[i].name));
 +        mode_off = dm_ue_cvar("r.DynamicRes.OperationMode");
-+        if (!g_pct[0].off) { if (dm_ue_cvar("t.MaxFPS")) LOG("[RED] main: Unreal r.ScreenPercentage not found by the rewriter (ue_cvar.py): DM_RENDER_SCALE=%s not applied", e); return; }
-+        scale = sc; state = 1;
-+        LOG("main: Unreal render scale %.2f (DM_RENDER_SCALE): r.ScreenPercentage at main+%#llx%s", sc, (unsigned long long)g_pct[0].off, g_pct[1].off ? ", dynamic resolution's top too" : "");
++        if (!g_pct[0].off) { if (dm_ue_cvar("t.MaxFPS")) LOG("[RED] main: Unreal r.ScreenPercentage not found by the rewriter (ue_cvar.py): DM_RENDER_SCALE=%s not applied", e ? e : "auto"); return; }
++        scale = top = sc; state = 1; wait = AUTO_SETTLE;
++        LOG("main: Unreal render scale %.2f%s: r.ScreenPercentage at main+%#llx%s", sc, autores ? ", Auto resolution between 0.60 and it (DM_AUTO_RES)" : " (DM_RENDER_SCALE)", (unsigned long long)g_pct[0].off, g_pct[1].off ? ", dynamic resolution's top too" : "");
++    }
++    if (autores && (wait > 0 ? --wait, 0 : ++tick >= AUTO_EVERY)) {
++        tick = 0;
++        double g = nvn_recent_gpu_ms(AUTO_SPAN); int fps = nvn_game_fps();
++        float nx = dm_ue_auto_res_step(scale, top, g, fps);
++        if (nx != scale) {
++            static int nauto;
++            if (nauto < 60 || !(nauto % 50)) LOG("main: Auto resolution %.2f → %.2f (GPU %.1f ms a frame, budget %.1f ms at %d fps)", scale, nx, g, 1000.0 / fps, fps);
++            nauto++; scale = nx; wait = AUTO_SETTLE;
++        }
 +    }
 +    uint8_t *base = NULL;
 +    for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) base = g_mod[i].base;
@@ -2431,7 +2487,12 @@ index e575d5f1a..ca240293c 100644
 +        for (int c = 0; c < 2; c++) {
 +            float cur, *p = (float *)(uintptr_t)(val + 4 * (uint64_t)c);
 +            if (!rd((uint64_t)(uintptr_t)p, &cur, sizeof cur) || !(cur > 1.0f && cur <= 400.0f)) continue;
-+            if (v->have[c] && cur == v->put[c]) continue;   // still ours
++            if (v->have[c] && cur == v->put[c]) {   // still ours: rewritten only when Auto resolution moved the scale
++                float again = v->own[c] * scale; if (again < 10.0f) again = 10.0f;
++                if (again == cur) continue;
++                v->put[c] = again; dm_guest_write_prepare(p, sizeof *p); __atomic_store_n((uint32_t *)p, *(uint32_t *)&again, __ATOMIC_RELAXED);
++                continue;
++            }
 +            float want = cur * scale; if (want < 10.0f) want = 10.0f;
 +            v->own[c] = cur; v->put[c] = want; v->have[c] = 1;
 +            dm_guest_write_prepare(p, sizeof *p); __atomic_store_n((uint32_t *)p, *(uint32_t *)&want, __ATOMIC_RELAXED);
@@ -2471,10 +2532,10 @@ index e575d5f1a..ca240293c 100644
 +void dm_ue_cvar_tick(void) { ue_pool_tick(); ue_render_scale_tick(); ue_mip_bias_tick(); }
 +
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 7dd94146f..188fd54eb 100644
+index 7dd94146f..060fc48fa 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -20,8 +20,16 @@ int dm_pad_scale(void);   // 80, 100 or 120 (percent)
+@@ -20,8 +20,18 @@ int dm_pad_scale(void);   // 80, 100 or 120 (percent)
  void dm_pad_scale_set(int pct);
  int dm_pad_opacity(void);   // 25, 50, 75 or 100 (percent)
  void dm_pad_opacity_set(int pct);
@@ -2483,6 +2544,8 @@ index 7dd94146f..188fd54eb 100644
 +const char *dm_pad_color_name(int i);
 +unsigned dm_pad_color_rgb(int i);   // 0xRRGGBB, for the menu's swatches
 +void dm_pad_color_set(int i);   // saved per game
++int dm_pad_button_names(void);   // 1 = a small tag with the real button's name (A, ZL, +…) beside each key, 0 = off, -1 = this theme has no tags
++void dm_pad_button_names_set(bool on);   // saved per game
 +int dm_menu_mode(void);             // the menu button: 0 Dimmed, 1 Auto-hide, 2 Off, 3 Hidden (three-finger tap shows it)
 +void dm_menu_mode_set(int m);       // 0, 1 or 3; saved per game until the launcher's Menu button changes
  bool dm_pad_custom_changed(void);   // any touch customization differs from default
@@ -2492,10 +2555,10 @@ index 7dd94146f..188fd54eb 100644
  bool dm_setting_live(const char *env, const char *value);   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
  #ifdef __cplusplus
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 0855e0170..22517081c 100644
+index 0855e0170..38eef3513 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -210,10 +210,11 @@ static void phone_motion_start(UIView *body) {
+@@ -210,13 +210,15 @@ static void phone_motion_start(UIView *body) {
      K_CLICK_X = 102, K_CLICK_R = 17;                // L3 / R3: centre from the outer edge (level with ZL / ZR), radius
  static const NSTimeInterval K_MENU_SHOWN = 3;       // seconds at full opacity before dimming / auto-hiding
  static const CGFloat K_MENU_IDLE_ALPHA = 0.25;      // idle opacity in Dimmed mode
@@ -2508,10 +2571,15 @@ index 0855e0170..22517081c 100644
  static NSString *const k_swap_face_key = @"DmPadSwapFace";   // NSUserDefaults: YES swaps A/B and X/Y on the touch diamond
  static NSString *const k_show_key = @"DmPadShow";            // NSUserDefaults: 4 ints [ls, dpad, rs, l3r3], 1 = shown (default), 0 = hidden
  static NSString *const k_scale_key = @"DmPadScale";          // NSUserDefaults: 80, 100 (absent), or 120 (percent)
-@@ -253,6 +254,10 @@ @implementation DmGamepad {
++static NSString *const k_names_key = @"DmPadButtonNames";   // NSUserDefaults: YES puts a small tag with the real button's name (A, ZL, +…) at each key's lower right (persona theme, whose keys show their actions)
+ static NSString *const k_opacity_key = @"DmPadOpacity";      // NSUserDefaults: 25, 50, 75, or 100 (absent) (percent)
+ enum { P_LSTICK = 0, P_DPAD, P_RSTICK, P_L3R3, P_N };        // toggleable touch controls (all on by default)
+ int dm_opmode(void);   // hle_oe.c: 0 = handheld
+@@ -253,6 +255,11 @@ @implementation DmGamepad {
      uint64_t _faceBits, _dpadBits, _btnBits;
      NSMapTable<UITouch *, NSNumber *> *_faceOf;    // which keys each touch on the diamond currently holds
      CAShapeLayer *_key[B_N]; CATextLayer *_label[B_N];   // one layer per key
++    CATextLayer *_tag[B_N]; BOOL _names;           // the persona theme's button-name tags (Touch controls › Button names), off by default
 +    BOOL _editing; int _editGroup; CGPoint _editFrom, _editOff0; CGFloat _editDist0, _editScale0; UIView *_editBar; UISlider *_editAlpha;   // Edit controls
 +    CAShapeLayer *_gloss[B_N], *_deco, *_emblem;   // the persona theme: glass streaks per key; the bottom bar's line and the stick's chevrons; the mask on the stick knob
 +    int _padColor;                                 // the persona theme's colour (Touch controls › Color), an index into pc_rgb
@@ -2519,7 +2587,7 @@ index 0855e0170..22517081c 100644
      CAShapeLayer *_ring, *_knob;                   // the left stick (the right one is not drawn)
      DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
      DmMenuMode _menuMode;                          // DM_MENU_BUTTON: dim (25% idle), fade (0% until touch), off (hidden)
-@@ -280,10 +285,33 @@ @implementation DmGamepad {
+@@ -280,10 +287,33 @@ @implementation DmGamepad {
  }
  
  static UIColor *k_idle, *k_on, *k_line, *k_ringFill, *k_text, *k_textOn;
@@ -2553,7 +2621,7 @@ index 0855e0170..22517081c 100644
      [parent addSublayer:l]; return l;
  }
  static CATextLayer *label(CALayer *parent, NSString *s) {
-@@ -308,6 +336,43 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
+@@ -308,6 +338,43 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      *out = CGPointMake(x, y);
      return YES;
  }
@@ -2597,7 +2665,7 @@ index 0855e0170..22517081c 100644
  
  - (instancetype)initWithFrame:(CGRect)f {
      if ((self = [super initWithFrame:f])) {
-@@ -323,11 +388,23 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -323,11 +390,23 @@ - (instancetype)initWithFrame:(CGRect)f {
          }
          _owner = [NSMapTable strongToStrongObjectsMapTable]; _faceOf = [NSMapTable strongToStrongObjectsMapTable];
          _textEditing = [NSHashTable weakObjectsHashTable];
@@ -2621,10 +2689,11 @@ index 0855e0170..22517081c 100644
          });
          _controls = [CALayer layer]; [self.layer addSublayer:_controls];
          _ring = shape(_controls); _ring.fillColor = k_ringFill.CGColor;
-@@ -338,6 +415,10 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -338,6 +417,11 @@ - (instancetype)initWithFrame:(CGRect)f {
          for (int b = 0; b < B_N; b++) {
              _key[b] = shape(_controls);
              if (names[b]) _label[b] = label(_key[b], names[b]);   // the D-pad arms carry no label
++            if (PERSONA && names[b]) { _tag[b] = label(_key[b], names[b]); _tag[b].hidden = YES; }   // a child of the key: hidden with it
 +            if (DM_GAME_TOUCH_THEME && devil_has_icon(b)) {
 +                CAShapeLayer *i = [CAShapeLayer layer]; i.fillColor = nil; i.strokeColor = k_text.CGColor; i.lineWidth = 1.8;
 +                i.lineCap = kCALineCapRound; i.lineJoin = kCALineJoinRound; [_key[b] addSublayer:i]; _icon[b] = i;
@@ -2632,7 +2701,7 @@ index 0855e0170..22517081c 100644
          }
          _menu = [DmMenuButton buttonWithType:UIButtonTypeCustom];
          _menu.backgroundColor = k_idle; _menu.layer.borderColor = k_line.CGColor; _menu.layer.borderWidth = 1.5;
-@@ -352,6 +433,16 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -352,6 +436,16 @@ - (instancetype)initWithFrame:(CGRect)f {
              _menuMoved = YES;
          }
          [self loadCustomPrefs];
@@ -2649,7 +2718,7 @@ index 0855e0170..22517081c 100644
          _menu.menu = CFBridgingRelease(dm_game_menu()); _menu.showsMenuAsPrimaryAction = YES;
          UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragMenu:)];
          pan.maximumNumberOfTouches = 1;
-@@ -363,9 +454,18 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -363,9 +457,18 @@ - (instancetype)initWithFrame:(CGRect)f {
          const char *menuMode = getenv("DM_MENU_BUTTON");
          if (menuMode && !strcmp(menuMode, "off")) _menuMode = DmMenuModeOff;
          else if (menuMode && !strcmp(menuMode, "fade")) _menuMode = DmMenuModeFade;
@@ -2670,7 +2739,7 @@ index 0855e0170..22517081c 100644
          NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
          int l = saved ? (int)saved.integerValue : DM_GAME_PAD_LAYOUT;
          _tap = l == 2 && dm_opmode() == 0;   // Tap only in handheld mode (env.txt's DM_OPMODE may have changed it)
-@@ -405,8 +505,18 @@ - (BOOL)customOffered { return !_padOff && !_tap; }
+@@ -405,8 +508,25 @@ - (BOOL)customOffered { return !_padOff && !_tap; }
  - (BOOL)swapFace { return _swapFace; }
  - (int)padScale { return _padScale; }
  - (int)padOpacity { return _padOpacity; }
@@ -2684,22 +2753,30 @@ index 0855e0170..22517081c 100644
 +    }
 +    [self applyOpacity];
 +}
++- (int)buttonNames { return PERSONA ? _names : -1; }
++- (void)setButtonNames:(BOOL)on {
++    if (!PERSONA || _names == on) return;
++    _names = on;
++    if (!_ignoreSaved) { NSUserDefaults *d = NSUserDefaults.standardUserDefaults; if (on) [d setBool:YES forKey:k_names_key]; else [d removeObjectForKey:k_names_key]; }
++    [self applyLayout];
++}
  - (BOOL)customChanged {
 -    if (_swapFace || _padScale != 100 || _padOpacity != 100) return YES;
-+    if (_swapFace || _padScale != 100 || _padOpacity != 100 || _padColor) return YES;
++    if (_swapFace || _padScale != 100 || _padOpacity != 100 || _padColor || _names) return YES;
      for (int c = 0; c < P_N; c++) if (_hidden[c]) return YES;
      return NO;
  }
-@@ -415,6 +525,8 @@ - (void)loadCustomPrefs {
+@@ -415,6 +535,9 @@ - (void)loadCustomPrefs {
      NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
      id swap = [d objectForKey:k_swap_face_key];
      if ([swap isKindOfClass:NSNumber.class]) _swapFace = [swap boolValue];
 +    int color = 0;
 +    if (PERSONA && isExactInt([d objectForKey:k_color_key], &color) && color >= 0 && color < PC_N) _padColor = color;
++    if (PERSONA) _names = [d boolForKey:k_names_key];
      id sc = [d objectForKey:k_scale_key];
      int sci = 0;
      if (isExactInt(sc, &sci) && validScale(sci)) _padScale = sci;
-@@ -443,18 +555,22 @@ - (void)saveShowPrefs {
+@@ -443,18 +566,23 @@ - (void)saveShowPrefs {
  }
  - (void)applyOpacity {   // scale each leaf layer's colors directly so _controls.opacity stays 1 (no full-screen off-screen compositing pass)
      CGFloat op = _padOpacity / 100.0;
@@ -2711,6 +2788,7 @@ index 0855e0170..22517081c 100644
 -    _cTextOn = [UIColor colorWithWhite:0 alpha:0.7 * op];
 +    #define OPC(c) [c colorWithAlphaComponent:CGColorGetAlpha(c.CGColor) * op]   // the theme's colour at the player's opacity (classic: the same whites as before)
 +    _cIdle = OPC(k_idle); _cOn = OPC(k_on); _cLine = OPC(k_line); _cRingFill = OPC(k_ringFill); _cText = OPC(k_text); _cTextOn = OPC(k_textOn);
++    for (int b = 0; b < B_N; b++) if (_tag[b]) { _tag[b].backgroundColor = OPC(k_tag).CGColor; _tag[b].borderColor = _cLine.CGColor; _tag[b].foregroundColor = _cText.CGColor; }
 +    #undef OPC
      float sh = (float)(0.2 * op);
      [CATransaction begin]; [CATransaction setDisableActions:YES];
@@ -2728,27 +2806,29 @@ index 0855e0170..22517081c 100644
      [CATransaction commit];
      [self refresh];
  }
-@@ -501,9 +617,10 @@ - (void)resetCustomPrefs {
+@@ -501,9 +629,11 @@ - (void)resetCustomPrefs {
      _swapFace = NO;
      memset(_hidden, 0, sizeof _hidden);
      _padScale = 100; _padOpacity = 100;
 +    if (PERSONA) { _padColor = 0; persona_palette(0); }
++    _names = NO;
      if (!_ignoreSaved) {
          NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
 -        for (NSString *k in @[k_swap_face_key, k_show_key, k_scale_key, k_opacity_key]) [d removeObjectForKey:k];
-+        for (NSString *k in @[k_swap_face_key, k_show_key, k_scale_key, k_opacity_key, k_color_key]) [d removeObjectForKey:k];
++        for (NSString *k in @[k_swap_face_key, k_show_key, k_scale_key, k_opacity_key, k_color_key, k_names_key]) [d removeObjectForKey:k];
      }
      [self applyOpacity]; [self applyLayout]; [self setNeedsLayout];
  }
-@@ -511,6 +628,7 @@ - (void)applyLayout {   // show / hide controls for Tap mode and per-control tog
+@@ -511,6 +641,8 @@ - (void)applyLayout {   // show / hide controls for Tap mode and per-control tog
      [CATransaction begin]; [CATransaction setDisableActions:YES];
      for (int b = 0; b < B_N; b++) _key[b].hidden = _tap || (b >= B_LEFT ? !self.dpadOn : (isClick(b) && !self.stickClicksOn));
      _ring.hidden = _knob.hidden = _tap || !self.leftStickOn;
 +    _deco.hidden = _tap;
++    for (int b = 0; b < B_N; b++) _tag[b].hidden = !_names;
      [CATransaction commit];
  }
  - (BOOL)tapMode { return _tap; }
-@@ -536,9 +654,18 @@ - (void)showMenu {
+@@ -536,9 +668,18 @@ - (void)showMenu {
                                          animations:^{ self->_menu.alpha = 1; } completion:nil];
      if (!_menuIsOpen && !_menuDragging) [self performSelector:@selector(fadeMenu) withObject:nil afterDelay:K_MENU_SHOWN];
  }
@@ -2768,7 +2848,7 @@ index 0855e0170..22517081c 100644
      [UIView animateWithDuration:0.4 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
                       animations:^{ self->_menu.alpha = target; } completion:nil];
  }
-@@ -571,13 +698,24 @@ - (CGPoint)portraitThumbCenter:(BOOL)right {
+@@ -571,13 +712,24 @@ - (CGPoint)portraitThumbCenter:(BOOL)right {
  }
  - (CGPoint)faceCenter { CGRect s = self.corner; CGFloat u = self.u;
      if (self.portraitControls) return [self portraitThumbCenter:YES];
@@ -2797,7 +2877,7 @@ index 0855e0170..22517081c 100644
      switch (b) { case B_A: return CGPointMake(c.x + g, c.y); case B_B: return CGPointMake(c.x, c.y + g); case B_X: return CGPointMake(c.x, c.y - g); default: return CGPointMake(c.x - g, c.y); } }
  - (CGPoint)stickHome {
      if (self.portraitControls) {
-@@ -586,10 +724,10 @@ - (CGPoint)stickHome {
+@@ -586,10 +738,10 @@ - (CGPoint)stickHome {
          return p;
      }
      CGRect s = self.corner;
@@ -2810,7 +2890,7 @@ index 0855e0170..22517081c 100644
  - (BOOL)inRightArea:(CGPoint)p { CGRect b = _layout.controls; return p.x >= CGRectGetMaxX(b) - b.size.width * K_RSWIPE; }
  - (CGPoint)dpadCenter {
      if (self.portraitControls) {
-@@ -599,19 +737,32 @@ - (CGPoint)dpadCenter {
+@@ -599,19 +751,32 @@ - (CGPoint)dpadCenter {
      }
      if (!self.leftStickOn) return self.stickHome;   // D-pad-only: sit in the bottom-left thumb corner
      CGRect s = self.corner; CGFloat u = self.u;
@@ -2850,7 +2930,7 @@ index 0855e0170..22517081c 100644
      return CGRectMake(c.x - w / 2, c.y - h / 2, w, h); }
  - (CGPoint)defaultMenuCenter { CGRect s = self.safe; return CGPointMake(CGRectGetMidX(s), CGRectGetMinY(s) + MAX(K_PILL_Y * self.u, _layout.separated ? 14 : 0)); }
  - (CGFloat)menuHitRadius { return MAX(K_MENU_R * self.u * 1.6, 22); }
-@@ -634,12 +785,12 @@ - (BOOL)menuPositionLeavesControlsFree:(CGPoint)p {   // keep the gear's hit are
+@@ -634,12 +799,12 @@ - (BOOL)menuPositionLeavesControlsFree:(CGPoint)p {   // keep the gear's hit are
      if (self.leftStickOn && dist(p, self.stickHome) <= [self stickR:0] + hr) return NO;
      if (self.dpadOn && dist(p, self.dpadCenter) <= self.dpadR + hr) return NO;
      if (dist(p, self.faceCenter) <= self.faceGap + mr) return NO;
@@ -2865,7 +2945,7 @@ index 0855e0170..22517081c 100644
          else { if (rectDist(p, [self pillRect:b]) <= mr + 4 * u) return NO; }
      }
      return YES;
-@@ -687,7 +838,7 @@ - (void)dragMenu:(UIPanGestureRecognizer *)pan {
+@@ -687,7 +852,7 @@ - (void)dragMenu:(UIPanGestureRecognizer *)pan {
  - (CGFloat)buttonDistance:(int)b point:(CGPoint)p {
      CGFloat u = self.u;
      if (isDrop(b)) return dist(p, [self dropCenter:b]) / MAX([self dropR:b] * 1.35, _layout.separated ? 22 : 0);
@@ -2874,7 +2954,7 @@ index 0855e0170..22517081c 100644
      CGRect r = CGRectInset([self pillRect:b], -8 * u, -8 * u);
      if (!_layout.separated && !CGRectContainsPoint(r, p)) return CGFLOAT_MAX;
      CGFloat w = MAX(r.size.width, _layout.separated ? 28 : 0), h = MAX(r.size.height, _layout.separated ? 28 : 0);
-@@ -715,7 +866,7 @@ - (BOOL)menuTakes:(CGPoint)p {   // the menu button takes a touch in its hit cir
+@@ -715,7 +880,7 @@ - (BOOL)menuTakes:(CGPoint)p {   // the menu button takes a touch in its hit cir
  }
  - (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count)
      uint64_t m = 0; CGFloat r = self.faceHitR;
@@ -2883,7 +2963,7 @@ index 0855e0170..22517081c 100644
      return m;
  }
  - (uint64_t)dpadAt:(CGPoint)p {   // 8 directions: 45° each, diagonals press two keys; a small centre circle counts as none
-@@ -769,6 +920,12 @@ - (void)recompute {
+@@ -769,6 +934,12 @@ - (void)recompute {
  - (void)pushGame {
      CGRect b = _layout.game;
      if (b.size.width <= 0 || b.size.height <= 0) { dm_touch_set(NULL, 0); return; }
@@ -2896,7 +2976,7 @@ index 0855e0170..22517081c 100644
      dm_touch t[16]; int n = 0;
      for (int i = 0; i < 16; i++) if (_game[i]) {
          CGPoint p = dm_game_touch_point(b, [_game[i] locationInView:self]);
-@@ -788,7 +945,7 @@ - (BOOL)controlAt:(CGPoint)p {
+@@ -788,7 +959,7 @@ - (BOOL)controlAt:(CGPoint)p {
      if (_padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return NO;
      if (_tap) return NO;
      if ([self btnAt:p] >= 0) return YES;
@@ -2905,7 +2985,7 @@ index 0855e0170..22517081c 100644
      if (self.dpadOn && dist(p, self.dpadCenter) / MAX(self.dpadR * K_DPAD_GRAB, _layout.separated ? 22 : 0) < 1) return YES;
      if (self.leftStickOn && !_stick[0] && dist(p, self.stickHome) / MAX([self stickR:0] * K_STICK_GRAB, _layout.separated ? 22 : 0) < 1) return YES;
      return self.rightStickOn && !_stick[1] && [self inRightArea:p];
-@@ -799,15 +956,88 @@ - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+@@ -799,15 +970,99 @@ - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
          if (_menu.alpha == 0) _menuRevealedAt = e.timestamp;
          [self showMenu];
      }
@@ -2967,7 +3047,18 @@ index 0855e0170..22517081c 100644
 +    [reset addTarget:self action:@selector(editReset) forControlEvents:UIControlEventTouchUpInside];
 +    UIButton *done = [UIButton buttonWithType:UIButtonTypeSystem]; [done setTitle:@"Done" forState:UIControlStateNormal]; done.tintColor = [UIColor colorWithCGColor:k_line.CGColor];
 +    done.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold]; [done addTarget:self action:@selector(editEnd) forControlEvents:UIControlEventTouchUpInside];
-+    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[l, reset, done]]   /* opacity: the menu's Touch controls › Opacity */; st.spacing = 14; st.alignment = UIStackViewAlignmentCenter;
++    NSMutableArray<UIView *> *row = [NSMutableArray arrayWithObject:l];
++    if (PERSONA) {   // Button names: tick box for the small A / B / ZL… tags
++        UIButton *nm = [UIButton buttonWithType:UIButtonTypeSystem]; nm.tintColor = UIColor.whiteColor; nm.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
++        __weak DmGamepad *wv = self; __weak UIButton *wb = nm;
++        void (^show)(void) = ^{ DmGamepad *v = wv; [wb setTitle:v && v->_names ? @"☑︎ Button names" : @"☐ Button names" forState:UIControlStateNormal]; };
++        show();
++        [nm addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; DmGamepad *v = wv; if (!v) return; [v setButtonNames:!v->_names]; show(); }] forControlEvents:UIControlEventTouchUpInside];
++        nm.accessibilityLabel = @"Button names";
++        [row addObject:nm];
++    }
++    [row addObjectsFromArray:@[reset, done]];
++    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:row]   /* opacity: the menu's Touch controls › Opacity */; st.spacing = 14; st.alignment = UIStackViewAlignmentCenter;
 +    st.translatesAutoresizingMaskIntoConstraints = NO; [bar addSubview:st];
 +    [NSLayoutConstraint activateConstraints:@[[st.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:16], [st.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-16],
 +                                              [st.topAnchor constraintEqualToAnchor:bar.topAnchor constant:8], [st.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor constant:-8]]];
@@ -2996,7 +3087,7 @@ index 0855e0170..22517081c 100644
      if (_kbHidden && !_padConnected) {
          for (UITouch *t in ts) {
              if (isDirectScreenTouch(t)) {
-@@ -826,7 +1056,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+@@ -826,7 +1081,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
          if (_tap) { game |= [self gameBegin:t]; continue; }
          // diamond, D-pad, left stick: take the one with the smallest distance / grab radius, if it is <= 1
          CGFloat best = 1; int kind = C_NONE, idx = 0;
@@ -3005,7 +3096,7 @@ index 0855e0170..22517081c 100644
          if (self.dpadOn) { CGFloat d = dist(p, self.dpadCenter) / MAX(self.dpadR * K_DPAD_GRAB, _layout.separated ? 22 : 0); if (d < best) { best = d; kind = C_DPAD; } }
          if (self.leftStickOn && !_stick[0]) { CGFloat s = dist(p, self.stickHome) / MAX([self stickR:0] * K_STICK_GRAB, _layout.separated ? 22 : 0); if (s < best) { best = s; kind = C_STICK; } }
          if (kind == C_NONE && self.rightStickOn && !_stick[1] && [self inRightArea:p]) { kind = C_STICK; idx = 1; _rCentre = p; }   // the right stick: centred where the touch lands
-@@ -839,6 +1069,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+@@ -839,6 +1094,7 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
      [self recompute];
  }
  - (void)touchesMoved:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
@@ -3013,7 +3104,7 @@ index 0855e0170..22517081c 100644
      BOOL game = NO;
      for (UITouch *t in ts) {
          uint64_t v = [_owner objectForKey:t].unsignedLongLongValue; int c = (int)(v & 0xff); CGPoint p = [t locationInView:self];
-@@ -861,8 +1092,8 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
+@@ -861,8 +1117,8 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
      if (game) [self pushGame];
      [self recompute];
  }
@@ -3024,7 +3115,7 @@ index 0855e0170..22517081c 100644
  - (void)reset { [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0] = _stick[1] = nil; for (int i = 0; i < 16; i++) _game[i] = nil; [self pushGame]; [self recompute]; }
  
  // ---- Shapes ----
-@@ -887,6 +1118,103 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
+@@ -887,6 +1143,103 @@ static CGPathRef armPath(CGPoint c, CGFloat R, CGFloat w, CGFloat in, CGFloat an
      CGPathCloseSubpath(p); return p;
  }
  static void setPath(CAShapeLayer *l, CGPathRef p) { l.path = p; l.shadowPath = p; CGPathRelease(p); }
@@ -3128,7 +3219,7 @@ index 0855e0170..22517081c 100644
  static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
      CTFontRef f = CTFontCreateUIFontForLanguage(kCTFontUIFontEmphasizedSystem, fs, NULL);
      t.font = f; t.fontSize = fs;
-@@ -911,7 +1239,7 @@ - (void)layoutSubviews {
+@@ -911,7 +1264,7 @@ - (void)layoutSubviews {
              BOOL right = b == B_ZR || b == B_R; CGPoint c = [self dropCenter:b];
              setPath(_key[b], dropPath(c, [self dropR:b], right ? -M_PI_4 : -3 * M_PI_4, 4 * u)); placeLabel(_label[b], c, 16 * u);   // tip toward the near top corner
          } else if (isClick(b)) {
@@ -3137,7 +3228,7 @@ index 0855e0170..22517081c 100644
          } else {
              CGRect rc = [self pillRect:b];
              setPath(_key[b], CGPathCreateWithRoundedRect(rc, rc.size.height / 2, rc.size.height / 2, NULL)); placeLabel(_label[b], CGPointMake(CGRectGetMidX(rc), CGRectGetMidY(rc)), 18 * u);
-@@ -920,6 +1248,14 @@ - (void)layoutSubviews {
+@@ -920,6 +1273,14 @@ - (void)layoutSubviews {
      static const struct { int b; CGFloat angle; } arms[] = {{B_UP, 0}, {B_RIGHT, M_PI_2}, {B_DOWN, M_PI}, {B_LEFT, -M_PI_2}};   // the same arm in 90° steps
      CGFloat dScale = self.dpadR / K_DPAD_R;   // matches u beside the left stick; scales arms proportionally when expanded to K_STICK_R
      for (int i = 0; i < 4; i++) setPath(_key[arms[i].b], armPath(self.dpadCenter, self.dpadR, K_ARM_W * dScale, K_ARM_IN * dScale, arms[i].angle, 6 * dScale));
@@ -3152,7 +3243,7 @@ index 0855e0170..22517081c 100644
      CGFloat mr = K_MENU_R * u; CGPoint mc = self.menuCenter;
      if (_menuDragging) {
          CGRect area = self.menuTravelArea;
-@@ -931,21 +1267,77 @@ - (void)layoutSubviews {
+@@ -931,21 +1292,85 @@ - (void)layoutSubviews {
      _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
      [_menu setImage:[UIImage systemImageNamed:@"gearshape.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 * u weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
      setPath(_ring, circlePath(self.stickHome, [self stickR:0]));
@@ -3171,6 +3262,14 @@ index 0855e0170..22517081c 100644
 +    CATextLayer *t = _label[b]; t.string = pk_names[f];
 +    placeLabel(t, CGPointMake(c.x, c.y + r * 0.52), MAX(r * 0.26, 7 * self.u));
 +    t.frame = CGRectMake(c.x - r, t.frame.origin.y, 2 * r, t.frame.size.height);
++    if (_tag[b]) {   // the real button's name on a small tag just outside the rim at the lower right
++        CGFloat u = self.u, fs = 9 * u; CATextLayer *g = _tag[b];
++        placeLabel(g, CGPointMake(c.x + r * 0.78, c.y + r * 0.78), fs);
++        CGRect gf = g.frame; CGFloat w = ((NSString *)g.string).length * 6.5 * u + 7 * u;
++        g.frame = CGRectMake(CGRectGetMidX(gf) - w / 2, gf.origin.y, w, gf.size.height);
++        g.cornerRadius = gf.size.height / 2; g.borderWidth = 1;
++        g.contentsScale = MAX(self.traitCollection.displayScale, 1);
++    }
 +    CGMutablePathRef g = CGPathCreateMutable();
 +    CGPathAddArc(g, NULL, c.x, c.y, r * 0.84, M_PI * 1.08, M_PI * 1.36, NO);
 +    CGPathMoveToPoint(g, NULL, c.x + cos(M_PI * 1.16) * r * 0.68, c.y + sin(M_PI * 1.16) * r * 0.68);
@@ -3232,11 +3331,13 @@ index 0855e0170..22517081c 100644
      [CATransaction commit];
  }
  
-@@ -1435,8 +1827,16 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+@@ -1435,8 +1860,18 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
  void dm_pad_scale_set(int pct) { [g_view setPadScale:pct]; }
  int dm_pad_opacity(void) { return g_view ? [g_view padOpacity] : 100; }
  void dm_pad_opacity_set(int pct) { [g_view setPadOpacity:pct]; }
 +int dm_pad_color(void) { return g_view ? [g_view padColor] : -1; }
++int dm_pad_button_names(void) { return g_view ? [g_view buttonNames] : -1; }
++void dm_pad_button_names_set(bool on) { [g_view setButtonNames:on]; }
 +int dm_pad_color_count(void) { return PERSONA ? PC_N : 0; }
 +const char *dm_pad_color_name(int i) { return i >= 0 && i < PC_N ? pc_names[i] : ""; }
 +unsigned dm_pad_color_rgb(int i) { return i >= 0 && i < PC_N ? (unsigned)pc_rgb[i][0] << 16 | (unsigned)pc_rgb[i][1] << 8 | pc_rgb[i][2] : 0; }
@@ -3250,7 +3351,7 @@ index 0855e0170..22517081c 100644
      dispatch_async(dispatch_get_main_queue(), ^{
          for (GCController *c in GCController.controllers) dm_motion_rearm(c);
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index b15849e39..5c7a0eb3e 100644
+index b15849e39..664a3ebff 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -71,7 +71,8 @@ private func gameMenuItems() -> [UIMenuElement] {
@@ -3288,7 +3389,7 @@ index b15849e39..5c7a0eb3e 100644
      let swapOn = dm_pad_swap_face()
      let swap = UIAction(title: "Swap A/B and X/Y", state: swapOn ? .on : .off) { _ in dm_pad_swap_face_set(!swapOn) }
      let toggles = [(Int32(0), "Left stick"), (Int32(1), "D-pad"), (Int32(2), "Right stick"), (Int32(3), "L3 / R3")].map { id, title in
-@@ -93,7 +112,7 @@ private func touchControlsMenu() -> UIMenu {
+@@ -93,9 +112,13 @@ private func touchControlsMenu() -> UIMenu {
          return UIAction(title: title, state: on ? .on : .off) { _ in dm_pad_control_set(id, !on) }
      }
      var groups: [UIMenuElement] = [
@@ -3296,7 +3397,13 @@ index b15849e39..5c7a0eb3e 100644
 +        UIMenu(options: .displayInline, children: looks),
          UIMenu(options: .displayInline, children: [swap] + toggles)
      ]
++    let names = dm_pad_button_names()   // the persona theme: small A / B / ZL… tags beside the keys
++    if names >= 0 {
++        groups.insert(UIMenu(options: .displayInline, children: [UIAction(title: "Button names", image: UIImage(systemName: "character.textbox"), state: names == 1 ? .on : .off) { _ in dm_pad_button_names_set(names == 0) }]), at: 1)
++    }
      if dm_pad_custom_changed() {
+         groups.append(UIMenu(options: .displayInline, children: [
+             UIAction(title: "Reset", attributes: .destructive) { _ in dm_pad_custom_reset() }
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
 index 513914b39..c9797b490 100644
 --- a/dm/ios/Sources/Launcher.swift
@@ -3506,10 +3613,10 @@ index 513914b39..c9797b490 100644
 +}
 diff --git a/dm/ios/Sources/LauncherPersona.swift b/dm/ios/Sources/LauncherPersona.swift
 new file mode 100644
-index 000000000..7929add9c
+index 000000000..1ef2b0b84
 --- /dev/null
 +++ b/dm/ios/Sources/LauncherPersona.swift
-@@ -0,0 +1,626 @@
+@@ -0,0 +1,598 @@
 +// A themed launcher for Persona 3 Reload (Launcher.swift LauncherView draws it when the app has dm/launcher_theme.txt saying "persona"; build_ipa.sh copies that file and
 +// dm/launcher_bg.jpg from the game profile). Same settings, saves and Play as the plain launcher; only the look differs. The picture fills the screen with blue shards drifting up
 +// through it; on the left, over the sky, the game's name, START and the basic settings as a column of slanted menu bars (a tap selects a bar and steps its setting, the selected
@@ -3800,7 +3907,6 @@ index 000000000..7929add9c
 +            calendar.frame(width: 220, alignment: .trailing).offset(x: 614, y: 20)
 +            note.frame(width: 330).offset(x: 504, y: 300)
 +            github.frame(width: 330, alignment: .trailing).offset(x: 504, y: 268)
-+            preset.offset(x: 504, y: 268)
 +        }
 +    }
 +
@@ -3869,33 +3975,6 @@ index 000000000..7929add9c
 +            }
 +            .shadow(color: Persona.navy.opacity(0.9), radius: 3)
 +        }
-+    }
-+
-+    /// One tap: the settings tuned for the iPhone 17 Pro (iPhone18,x: A19 Pro, 12 GB): docked, 60 fps without frame generation, the full render scale, 1080p out, a 1000 MB texture pool
-+    /// and full texture detail. A setting this build does not offer, or one an env file fixes, is left alone
-+    private static let a19Preset: [(String, String)] = [("DM_OPMODE", "1"), ("DM_FPS_TARGET", "60"), ("DM_FRAMEGEN", "0"), ("DM_RENDER_SCALE", "1.0"),
-+                                                         ("DM_DISPLAY_RES", "1080"), ("DM_UE_TEXTURE_POOL", "1000"), ("DM_UE_MIP_BIAS", "0")]
-+    private var a19On: Bool {
-+        Self.a19Preset.allSatisfy { e, v in m.requiemSetting(e).map { m.requiemLocked($0) || (m.values[e] ?? $0.def) == v } ?? true }
-+    }
-+    private func applyA19() {
-+        for (e, v) in Self.a19Preset { if let s = m.requiemSetting(e), !m.requiemLocked(s) { m.values[e] = v } }
-+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-+    }
-+    private var preset: some View {
-+        let on = a19On
-+        return Button(action: applyA19) {
-+            HStack(spacing: 6) {
-+                Image(systemName: on ? "checkmark" : "iphone.gen3").font(.system(size: 10, weight: .bold))
-+                Text("IPHONE 17 PRO MODE").font(Persona.heavy(13)).tracking(1.2)
-+            }
-+            .foregroundStyle(on ? Persona.navy : Persona.ice)
-+            .padding(.horizontal, 14).frame(height: 22)
-+            .background(PersonaSlant(lean: 8).fill(on ? Persona.cyan : Persona.armband.opacity(0.85)))
-+            .contentShape(Rectangle())
-+        }
-+        .buttonStyle(.plain)
-+        .accessibilityLabel(on ? "iPhone 17 Pro mode is on" : "Use iPhone 17 Pro mode: docked, 60 frames a second")
 +    }
 +
 +    /// Above the note: the port's GitHub page, for source, updates and issue reports
@@ -4653,13 +4732,16 @@ index 81916c7ca..096d11bb7 100644
      romfs_id want, got;
      int rc = romfs_id_check([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs.id"].fileSystemRepresentation,
 diff --git a/dm/ios/Sources/player_env.h b/dm/ios/Sources/player_env.h
-index 9dfa7c85a..27e1c1a73 100644
+index 9dfa7c85a..b5eaa227d 100644
 --- a/dm/ios/Sources/player_env.h
 +++ b/dm/ios/Sources/player_env.h
-@@ -14,38 +14,40 @@ static inline int dm_player_diagnostic_key(const char *key) {
-         "DM_AV1_DAV1D", "DM_CHEATS", "DM_CHEATS_ANY_BUILD", "DM_CHEATS_ON",
-         "DM_CHEATS_WINDOW", "DM_CTRL_PROMPT_TEXT", "DM_DISPLAY_RES", "DM_DS3",
-         "DM_DYNAMIC_RESOLUTION", "DM_EVENTS", "DM_EXEFS_PATCHES", "DM_FOCUS_KEEP",
+@@ -11,38 +11,40 @@ static inline int dm_player_diagnostic_key(const char *key) {
+     static const char *const allowed[] = {
+         "DM_ALBUM_DIR", "DM_AMIIBO", "DM_AOC_DIR", "DM_AOC_OWNED",
+         "DM_AOC_UE_SHADERS", "DM_AUDIO", "DM_AUDIO_CHANNELS", "DM_AUDIO_MUTE",
+-        "DM_AV1_DAV1D", "DM_CHEATS", "DM_CHEATS_ANY_BUILD", "DM_CHEATS_ON",
+-        "DM_CHEATS_WINDOW", "DM_CTRL_PROMPT_TEXT", "DM_DISPLAY_RES", "DM_DS3",
+-        "DM_DYNAMIC_RESOLUTION", "DM_EVENTS", "DM_EXEFS_PATCHES", "DM_FOCUS_KEEP",
 -        "DM_FONT_DIR", "DM_FPS_HOLD", "DM_FPS_TARGET", "DM_FRAMEGEN",
 -        "DM_FRAMEGEN_SCALE", "DM_FULLSCREEN", "DM_FX_DIRECT", "DM_FX_INPLACE",
 -        "DM_GAME_ENV", "DM_GAME_MENU_TEXT", "DM_GIP_PADS", "DM_GPU_KEEP",
@@ -4689,46 +4771,43 @@ index 9dfa7c85a..27e1c1a73 100644
 -        "DM_STICK_DEADZONE_R", "DM_STICK_MOTION", "DM_SW2", "DM_SW2_HOST",
 -        "DM_SW2_MOTION", "DM_SW2_MOTION_SIDE", "DM_SYSTEM_DIR", "DM_TEMP",
 -        "DM_THERMAL_CAP", "DM_TOUCH_HAPTICS", "DM_UE_TEXTURE_POOL", "DM_UPSCALER",
--        "DM_USER", "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X",
--        "DM_VIEWPORT_Y", "DM_VRR", "DM_VSYNC_HZ", "DM_WINDOW",
--        "DM_WINDOWLESS_ROLE", "DM_WINDOW_TOP", "DM_XUSB", "DM_YIELD_BACKOFF",
-+        "DM_FONT_DIR", "DM_FPS", "DM_FPS_HOLD", "DM_FPS_TARGET",
-+        "DM_FRAMEGEN", "DM_FRAMEGEN_SCALE", "DM_FULLSCREEN", "DM_FX_DIRECT",
-+        "DM_FX_INPLACE", "DM_GAME_ENV", "DM_GAME_MENU_TEXT", "DM_GIP_PADS",
-+        "DM_GPU_KEEP", "DM_GUEST_FILE", "DM_GUEST_FILE_CHUNK", "DM_GUEST_FILE_DIR",
-+        "DM_GUEST_FILE_HOST", "DM_GUEST_FILE_MIN_FREE", "DM_HDR", "DM_HID_MAP",
-+        "DM_HID_PADS", "DM_HOME_QUIT", "DM_HOME_QUIT_TEXT", "DM_HTML",
-+        "DM_IMU_DELAY", "DM_JC1", "DM_JC1_SIDE", "DM_KBD_PLAYER",
-+        "DM_KEYMAP", "DM_LANG", "DM_LAN_PEERS", "DM_LAUNCHER",
-+        "DM_LINK_VTICK", "DM_MAC_COMPOSITED", "DM_MEM_CAP_GB", "DM_MENU_BUTTON",
-+        "DM_METAL_HUD", "DM_MIC", "DM_MIC_DEVICE", "DM_MIC_GAIN",
-+        "DM_MOTION", "DM_MOTION_HID", "DM_NDVE_ENGINE", "DM_NETWORK",
-+        "DM_NICK", "DM_NO_BC_ASTC", "DM_NO_BC_ASTC_KEEP", "DM_NO_BC_ASTC_KEEP_TABLE",
-+        "DM_NO_BC_BC7", "DM_NVN_ANISO", "DM_NVN_ENC_THREAD", "DM_OPMODE",
-+        "DM_PAD_BACKGROUND", "DM_PAD_IDENTICAL", "DM_PAD_LETTERS", "DM_PAD_MAP",
-+        "DM_PAD_MERGE", "DM_PAD_PRESS_TO_JOIN", "DM_PAUSE_ON_FOCUS_LOSS", "DM_PHONE_MOTION",
-+        "DM_PREEMPT", "DM_PRESENT_DEPTH", "DM_PRESENT_DRAIN", "DM_PRESENT_FIFO",
-+        "DM_PRESENT_HZ", "DM_PRESENT_INTERVAL", "DM_PRESENT_LATCH", "DM_PRESENT_LATENCY",
-+        "DM_PRESENT_LINK", "DM_PRESENT_QUEUE", "DM_PRESENT_SCREEN", "DM_PRESENT_SNAP",
-+        "DM_PRESENT_UPSCALE", "DM_PRO_STICKS", "DM_PSO_ARCHIVE", "DM_PSO_HYBRID",
-+        "DM_PSO_MANIFEST", "DM_PSO_MTL4", "DM_PSO_PAIRS", "DM_PSO_PREBUILD",
-+        "DM_PSO_PREPARE", "DM_PSO_PREPARE_THREADS", "DM_PSO_USER", "DM_PSO_WARM_MAX",
-+        "DM_RENDER_SCALE", "DM_ROMFS", "DM_ROMFS_OVERLAY", "DM_ROOT",
-+        "DM_ROTATION", "DM_RUMBLE", "DM_RUMBLE_GAIN", "DM_RUMBLE_MIN",
-+        "DM_SAVE", "DM_SAVED_CHOICES", "DM_SAVE_BACKUPS", "DM_SAVE_SYNC",
-+        "DM_SCREEN", "DM_SCREEN_FILL", "DM_SCREEN_MATCH", "DM_SDCARD",
-+        "DM_SHAKE_G", "DM_SHARED_FONT", "DM_SHARED_FONT_EXT", "DM_SHOW_FPS",
-+        "DM_SIX_DELAY", "DM_SPIN", "DM_SPIN_POLL", "DM_STEAM_OVERLAY_PRESENT",
-+        "DM_STEAM_PAD", "DM_STICK_DEADZONE_L", "DM_STICK_DEADZONE_R", "DM_STICK_MOTION",
-+        "DM_SW2", "DM_SW2_HOST", "DM_SW2_MOTION", "DM_SW2_MOTION_SIDE",
-+        "DM_SYSTEM_DIR", "DM_TEMP", "DM_THERMAL_CAP", "DM_TOUCH_HAPTICS",
-+        "DM_UE_MIP_BIAS", "DM_UE_TEXTURE_POOL", "DM_UPSCALER", "DM_USER",
-+        "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X", "DM_VIEWPORT_Y",
-+        "DM_VRR", "DM_VSYNC_HZ", "DM_WINDOW", "DM_WINDOWLESS_ROLE",
-+        "DM_WINDOW_TOP", "DM_XUSB", "DM_YIELD_BACKOFF",
-     };
-     size_t lo = 0, hi = sizeof allowed / sizeof *allowed;
-     while (lo < hi) {
++        "DM_AUTO_RES", "DM_AV1_DAV1D", "DM_CHEATS", "DM_CHEATS_ANY_BUILD",
++        "DM_CHEATS_ON", "DM_CHEATS_WINDOW", "DM_CTRL_PROMPT_TEXT", "DM_DISPLAY_RES",
++        "DM_DS3", "DM_DYNAMIC_RESOLUTION", "DM_EVENTS", "DM_EXEFS_PATCHES",
++        "DM_FOCUS_KEEP", "DM_FONT_DIR", "DM_FPS", "DM_FPS_HOLD",
++        "DM_FPS_TARGET", "DM_FRAMEGEN", "DM_FRAMEGEN_SCALE", "DM_FULLSCREEN",
++        "DM_FX_DIRECT", "DM_FX_INPLACE", "DM_GAME_ENV", "DM_GAME_MENU_TEXT",
++        "DM_GIP_PADS", "DM_GPU_KEEP", "DM_GUEST_FILE", "DM_GUEST_FILE_CHUNK",
++        "DM_GUEST_FILE_DIR", "DM_GUEST_FILE_HOST", "DM_GUEST_FILE_MIN_FREE", "DM_HDR",
++        "DM_HID_MAP", "DM_HID_PADS", "DM_HOME_QUIT", "DM_HOME_QUIT_TEXT",
++        "DM_HTML", "DM_IMU_DELAY", "DM_JC1", "DM_JC1_SIDE",
++        "DM_KBD_PLAYER", "DM_KEYMAP", "DM_LANG", "DM_LAN_PEERS",
++        "DM_LAUNCHER", "DM_LINK_VTICK", "DM_MAC_COMPOSITED", "DM_MEM_CAP_GB",
++        "DM_MENU_BUTTON", "DM_METAL_HUD", "DM_MIC", "DM_MIC_DEVICE",
++        "DM_MIC_GAIN", "DM_MOTION", "DM_MOTION_HID", "DM_NDVE_ENGINE",
++        "DM_NETWORK", "DM_NICK", "DM_NO_BC_ASTC", "DM_NO_BC_ASTC_KEEP",
++        "DM_NO_BC_ASTC_KEEP_TABLE", "DM_NO_BC_BC7", "DM_NVN_ANISO", "DM_NVN_ENC_THREAD",
++        "DM_OPMODE", "DM_PAD_BACKGROUND", "DM_PAD_IDENTICAL", "DM_PAD_LETTERS",
++        "DM_PAD_MAP", "DM_PAD_MERGE", "DM_PAD_PRESS_TO_JOIN", "DM_PAUSE_ON_FOCUS_LOSS",
++        "DM_PHONE_MOTION", "DM_PREEMPT", "DM_PRESENT_DEPTH", "DM_PRESENT_DRAIN",
++        "DM_PRESENT_FIFO", "DM_PRESENT_HZ", "DM_PRESENT_INTERVAL", "DM_PRESENT_LATCH",
++        "DM_PRESENT_LATENCY", "DM_PRESENT_LINK", "DM_PRESENT_QUEUE", "DM_PRESENT_SCREEN",
++        "DM_PRESENT_SNAP", "DM_PRESENT_UPSCALE", "DM_PRO_STICKS", "DM_PSO_ARCHIVE",
++        "DM_PSO_HYBRID", "DM_PSO_MANIFEST", "DM_PSO_MTL4", "DM_PSO_PAIRS",
++        "DM_PSO_PREBUILD", "DM_PSO_PREPARE", "DM_PSO_PREPARE_THREADS", "DM_PSO_USER",
++        "DM_PSO_WARM_MAX", "DM_RENDER_SCALE", "DM_ROMFS", "DM_ROMFS_OVERLAY",
++        "DM_ROOT", "DM_ROTATION", "DM_RUMBLE", "DM_RUMBLE_GAIN",
++        "DM_RUMBLE_MIN", "DM_SAVE", "DM_SAVED_CHOICES", "DM_SAVE_BACKUPS",
++        "DM_SAVE_SYNC", "DM_SCREEN", "DM_SCREEN_FILL", "DM_SCREEN_MATCH",
++        "DM_SDCARD", "DM_SHAKE_G", "DM_SHARED_FONT", "DM_SHARED_FONT_EXT",
++        "DM_SHOW_FPS", "DM_SIX_DELAY", "DM_SPIN", "DM_SPIN_POLL",
++        "DM_STEAM_OVERLAY_PRESENT", "DM_STEAM_PAD", "DM_STICK_DEADZONE_L", "DM_STICK_DEADZONE_R",
++        "DM_STICK_MOTION", "DM_SW2", "DM_SW2_HOST", "DM_SW2_MOTION",
++        "DM_SW2_MOTION_SIDE", "DM_SYSTEM_DIR", "DM_TEMP", "DM_THERMAL_CAP",
++        "DM_TOUCH_HAPTICS", "DM_UE_MIP_BIAS", "DM_UE_TEXTURE_POOL", "DM_UPSCALER",
+         "DM_USER", "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X",
+         "DM_VIEWPORT_Y", "DM_VRR", "DM_VSYNC_HZ", "DM_WINDOW",
+         "DM_WINDOWLESS_ROLE", "DM_WINDOW_TOP", "DM_XUSB", "DM_YIELD_BACKOFF",
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
 index 6b97aa55c..b4bcd99ab 100755
 --- a/dm/ios/tools/build_ipa.sh
@@ -6413,10 +6492,18 @@ index 7c59169fe..1fad6a27f 100644
  
  def adrp_page(w, pc):
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 3f5090c59..4ccb5893b 100644
+index 3f5090c59..030c0a8bf 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
-@@ -58,8 +58,9 @@ DM_FD_LOG	diagnostic	`=<seconds>` logs, every that many seconds, the number and
+@@ -22,6 +22,7 @@ DM_AUDIO_LIVE_PCM	test	`=<file>`: `tests/t_audio_live.c` plays that file (16-bit
+ DM_AUDIO_MUTE	player	`1` silences the game's sound while keeping the real Core Audio output path, callback pacing, buffer releases and `DM_AUDIO_DUMP` running (`0` unmuted, default). Toggled live from **Window › Mute Sound** (⌘⇧M) on the Mac and **Mute sound** in the iPhone/iPad in-game menu (where it also enables `AVAudioSessionCategoryOptionMixWithOthers` so other apps' audio keeps playing), and saved as `launcher.DM_AUDIO_MUTE`
+ DM_AUDREN_RT	diagnostic	`0` keeps ordinary scheduling for the in-process audio renderer so its default real-time policy can be compared against it
+ DM_AUDREN_TRACE	diagnostic	When set, the CPU audio renderer logs every update with the number of frames rendered since the previous one
++DM_AUTO_RES	player	`1` (launcher: Auto resolution, Unreal games): moves the render scale between 0.60 and `DM_RENDER_SCALE` to hold the frame rate, from the frames' GPU time against the budget of 60, 40 or 30 fps (`hle_uecvar.c` `dm_ue_auto_res_step`); `0` off (default)
+ DM_AV1_DAV1D	switch	`=1` decodes AV1 movies with dav1d even where VideoToolbox decodes AV1 (Apple M3 and A17 Pro on), to compare the two or to check the path older chips take (`hle_movie_av1.c`)
+ DM_BOOTPROF	diagnostic	When set, logs boot timing: the loader's breakdown (mapping, relocation, probes), Metal library loading, pipeline creation, texture uploads and the first present
+ DM_BUNDLE_ID	switch	Overrides the iOS app's bundle ID in `build_ipa.sh` (default `org.nxnative.<title ID in lowercase>`)
+@@ -58,8 +59,9 @@ DM_FD_LOG	diagnostic	`=<seconds>` logs, every that many seconds, the number and
  DM_FIXED_TIME	test	`=<seconds>`: the user clock always returns that time and the host time zone is pinned to UTC, for deterministic comparison
  DM_FOCUS_KEEP	switch	`1` keeps the game in focus while its Mac window is up, whichever app is active. This is the default with `DM_KEYS`, `DM_CTL` or `DM_PAD_BACKGROUND=1`. Set `0` to follow desktop focus changes. Minimizing still reports Background.
  DM_FONT_DIR	path	Folder of the shared-font stand-ins (`standard.ttf`, `nintendo_ext.ttf` with the button icons); the app, the Mac launcher and the NSP script set it
@@ -6427,7 +6514,7 @@ index 3f5090c59..4ccb5893b 100644
  DM_FRAMEGEN	player	`1` (launcher: Frame generation, offered with the 30 fps frame rate): synthesizes a halfway frame between each two held presents on the display link, showing 60 pictures a second while the game draws 30; turns present snapshots on with a ring of at least 3; supports compute-writable formats and sRGB swapchains (normalized to raw non-sRGB storage; unsupported formats log `[RED]` once). `0` off (default) ([Frame generation between held presents](reference/frame-rate.md#frame-generation-between-held-presents))
  DM_FRAMEGEN_SCALE	switch	`0.5` to `1.0` scales the snapshot and generated picture size below the shown size under `DM_FRAMEGEN=1`; unset (`0`) uses the shown size (clamped to the drawable)
  DM_FS	diagnostic	When set, logs file opens, paths not found or not mounted, and a read summary every 64 MiB or 1000 reads
-@@ -133,6 +134,7 @@ DM_KEYS	diagnostic	Scripted input: `<seconds or f<frame>>:<key>[+key][~hold or ~
+@@ -133,6 +135,7 @@ DM_KEYS	diagnostic	Scripted input: `<seconds or f<frame>>:<key>[+key][~hold or ~
  DM_LANG	player	Game language as a language code (default `en-US`; the iOS app sets the one the IPA was packed with)
  DM_LAN_PEERS	player	Comma, semicolon or space separated IPv4 addresses of other players on this Wi-Fi or Ethernet. The launchers save this as `launcher.DM_LAN_PEERS`. Ignored unless `DM_NETWORK=lan`. Addresses outside the local subnet are ignored
  DM_LAUNCHER	switch	`0` skips the iOS settings screen or the Mac settings window and starts the game at once, with the saved choices (on the Mac also `--no-launcher`)
@@ -6435,7 +6522,7 @@ index 3f5090c59..4ccb5893b 100644
  DM_LAUNCH_PARAM	path	File whose bytes `oe::TryPopLaunchParameter` returns once; `oe::ExecuteProgram` sets it for the program it starts; a relaunch removes it
  DM_LINK_VTICK	switch	`0` keeps the system's display-link rate on 144 or 165 Hz Mac screens; by default the link counts only the refreshes nearest a steady 1/60 s clock
  DM_LONGFRAME	diagnostic	`0` turns off the long-frame log (on by default), a line for a frame over 20 ms or with GPU time over 16.7 ms that is clearly above recent frames
-@@ -142,7 +144,9 @@ DM_MEMSTAT	diagnostic	`=<tsv>` writes one line per second of memory accounting:
+@@ -142,7 +145,9 @@ DM_MEMSTAT	diagnostic	`=<tsv>` writes one line per second of memory accounting:
  DM_MEMSTAT_DUMP	diagnostic	`=<seconds>`: with `DM_MEMSTAT`, at that second writes every VM region of 1 MiB or more to `<tsv>.regions`
  DM_MEMSTAT_WALK	diagnostic	`=<seconds>`: with `DM_MEMSTAT`, walks VM regions for the class breakdown every N seconds (default 1; walking every second costs about 9 M cycles a frame on another core in OoT), while the totals stay per second and intermediate lines repeat the last walk's class columns
  DM_MEM_CAP_GB	switch	`=<GB>`: the memory watchdog exits when resident memory exceeds that many GB (default 24 on the Mac, none on iOS; `0` turns it off)
@@ -6446,7 +6533,7 @@ index 3f5090c59..4ccb5893b 100644
  DM_METAL_CAPTURE	diagnostic	`=1` makes `build_ipa.sh` produce a build that can write GPU frame captures (`MetalCaptureEnabled` in `Info.plist`), for `DM_GPU_CAPTURE`
  DM_METAL_HUD	player	`1` shows Apple's Metal performance HUD over the game (frame rate, frame and GPU time, memory)
  DM_MIC	player	`1` lets a game use the Mac's microphone through SDK polling input streams or legacy AudioIn, after macOS grants access. Off by default. A packed Mac app asks before launching the host, including with the settings window hidden
-@@ -160,6 +164,11 @@ DM_MSL_LIB_COPY	diagnostic	`1` disables whole-image slicing and copies every `.m
+@@ -160,6 +165,11 @@ DM_MSL_LIB_COPY	diagnostic	`1` disables whole-image slicing and copies every `.m
  DM_NDVE_ENGINE	switch	`0` runs the movie networks the host takes (Ocarina of Time's title and opening movies, Tears of the Kingdom – Switch 2 Edition's cutscenes, Metroid Prime 4: Beyond – Nintendo Switch 2 Edition's cinematics) as the games' translated dispatches instead of the host's kernels (dm/gfx/msl/ndve_engine.metal, on by default: the network's own picture at about a quarter of a movie frame's GPU time on an M2 Pro, half on an M4 Pro); `ab` alternates with DM_AB; `check` runs the game's dispatches and the host's network beside them and logs every 300 frames how many texels of the two differ, and how many by more than 1/255. The host's kernels take only the models they were written for, bound by their shaders' keys and their weights' layout (docs/reference/shaders.md, The NDVE movie network by the host)
  DM_NETWORK	player	`lan` carries the game's LAN sockets (`IP_TTL=1`, on-link isolation, additive broadcast + peer fanout), discovers other players on Wi-Fi (`lan_discovery.m`; wired peers or a Switch running `ldn_mitm` can be entered via `DM_LAN_PEERS`; the launcher asks for local network access), runs `nn::ldn` local wireless over the LAN (`hle_ldn.c`, `ldn_mitm` UDP/TCP 11452 protocol, AP and station roles), allows `nn::pctl` free communication and `nn::friends` play-history keys, honors `nn::nifm::SetLocalNetworkMode`, and resolves numeric IP literals locally; `online` enables unrestricted IPv4 sockets without on-link isolation or discovery plus cancellable system IPv4 DNS resolution (`hle_net_resolve.c`), `nn::ssl` TLS over guest sockets (`hle_ssl.c` / `hle_ssl_apple.m`, up to TLS 1.2 with `SecTrust`), `nn::pctl` free communication, and `nn::friends` play-history keys; `off` or unset does none of these (local UDP/EventFd only, no socket thread or timer). Nintendo online services stay offline, and `nn::ssl` stays offline in `off` and `lan`
  DM_NICK	switch	Overrides User 1's account nickname (otherwise User 1 uses its stored nickname in `<DM_SAVE>.users` or `Player`; Users 2–8 use their stored nicknames or `Player N`)
@@ -6458,7 +6545,7 @@ index 3f5090c59..4ccb5893b 100644
  DM_NRO_CAPTURE	diagnostic	folder: a `nn::ro::LoadModule` with no rewritten copy writes the image to `<folder>/<SHA-256>.nro` and ends the run (the NSP script's capture of an NRO the game decodes at run time)
  DM_NRO_DIR	path	folder of NROs the shader split reads like `main`, and in which it finds a CRA archive's file table (the NSP script sets it for a captured NRO)
  DM_NVN_ALIAS_SCOPE	switch	`0` begins every relaxed draw pass (`DM_NVN_BARRIER=game`) with the resource-alias flush, as before; by default a relaxed pass, or a draw in it, flushes only when it reads or overwrites heap memory another texture stored to since the last flush, or after a buffer-backed, sparse or storage write (`ad_pass`, `ad_draw` in `nvn_mtl.m`); `ab` alternates with the `DM_AB` phases; the 300-frame `[alias]` line counts the flushes
-@@ -269,7 +278,9 @@ DM_NVN_SKIP_MESH	diagnostic	`=1` drops every task and mesh draw, to measure what
+@@ -269,7 +279,9 @@ DM_NVN_SKIP_MESH	diagnostic	`=1` drops every task and mesh draw, to measure what
  DM_NVN_SLICE_MERGE	switch	`0` keeps passes into other layers of one array or cube texture level apart (on by default: they run as one layered pass)
  DM_NVN_SLICE_MRT	switch	`0` slice-merges only passes into one colour target of an array or cube texture, as before; by default passes into several colour targets that step through the same layer together, and into the depth planes of 3D textures, are merged too; `ab` alternates with `DM_AB`
  DM_NVN_SNAPRAW	diagnostic	`=1` makes `DM_NVN_TEXDUMP` also save each target's raw bytes, with a text header line, since converting an HDR target to an 8-bit image truncates
@@ -6468,7 +6555,7 @@ index 3f5090c59..4ccb5893b 100644
  DM_NVN_STALE_FLOAT	switch	`1` fills a new floating-point texture in a `CPU_NO_ACCESS` pool from its storage as it is, NaN and infinity included; by default storage with any non-finite float element starts the texture from zeros (`storage_has_nonfinite` in `nvn_mtl.m`)
  DM_NVN_SUB_IDLE_FB	diagnostic	`1` holds submissions while the commit feedback's count of command buffers still running is above zero, as the first version did (with `DM_NVN_ENC_THREAD` and `DM_NVN_SUB_MERGE` on; by default the encode thread reads whether the GPU has run out of its work from an event it signals after each of its commits, which the GPU writes as it gets there, before the feedback runs); `ab` alternates with the `DM_AB` phases, to measure it
  DM_NVN_SUB_MERGE	switch	`0` commits every submission in a command buffer of its own again (with `DM_NVN_ENC_THREAD`; by default a submission that ends while the GPU still runs an earlier command buffer is held, and the held ones are committed together when the GPU or the recorded work runs out, or before anything else goes to the queue); `ab` alternates with the `DM_AB` phases, to measure it
-@@ -359,6 +370,7 @@ DM_PROBE_HEAPRAW	diagnostic	Set: the probes' heap walk also prints the heap obje
+@@ -359,6 +371,7 @@ DM_PROBE_HEAPRAW	diagnostic	Set: the probes' heap walk also prints the heap obje
  DM_PROBE_HEAPWORDS	diagnostic	Set: the probes' heap walk also prints each used block's first two words
  DM_PROBE_LIMIT	diagnostic	Maximum printed hits per guest probe; 0 or absent leaves the count unlimited
  DM_PROBE_POLL	diagnostic	`=<address>[+<length>]` (hex, 4 bytes by default, up to 8): a host thread spins on the bytes and on each change snapshots every thread's pc, lr and frames, for writes the watch misses
@@ -6476,7 +6563,7 @@ index 3f5090c59..4ccb5893b 100644
  DM_PROBE_WATCH	diagnostic	`=<address>[+<length>]` (hex, 8 bytes by default): write-protects that host page and reports who writes these bytes, without a debugger
  DM_PROGRAM	switch	`=<index>`: the program of a game of several programs that a host over their profiles runs (default 0; `main.c` `dm_game_cur`)
  DM_PROGRAMS	path	Table of a game's programs on the Mac (`programs.tsv`: index, host, modules, run folder, environment): `oe::ExecuteProgram` starts the named one in this process's place; the NSP script's run command and the Mac app set it
-@@ -429,6 +441,7 @@ DM_SAVE_SYNC	player	Cloud saves: the folder whose `<title ID>/save.dmsync` (User
+@@ -429,6 +442,7 @@ DM_SAVE_SYNC	player	Cloud saves: the folder whose `<title ID>/save.dmsync` (User
  DM_SAVE_SYNC_CHOICE	switch	Cloud saves: set by a front end that asks the player when the cloud's save and this device's both changed (any value: a save that changed on both sides is replaced on neither without a choice); `ask`: no choice yet, `cloud:<hash>` brings in the cloud's save with that hash, `local:<hash>` sends this device's over the cloud's save with that hash (`local:none`: the cloud had none), `offline`: play without the cloud for this session (the host neither waits for it nor sends during play or after exit); unset, the newer save wins (dm/host/save_sync.c, docs/frontends.md)
  DM_SCHEME_NAME	switch	Set by `build_ipa.sh` itself for xcodegen's `project.yml`: the Xcode scheme name, `DmIOS`, or `<display name> (<title ID>)` for a project prepared with `--prepare-xcode`
  DM_SCREEN	switch	The screen the Mac window opens and goes fullscreen on: its display ID (`NSScreenNumber`), `#<n>` for its 0-based index in `NSScreen.screens`, or a case-insensitive part of its name; unset, macOS places it
@@ -6484,7 +6571,7 @@ index 3f5090c59..4ccb5893b 100644
  DM_SCREEN_MATCH	switch	`0` keeps the screen's refresh rate in fullscreen; by default a Mac screen whose rate is not a multiple of the game's frame rate switches to one that is (144 → 120 Hz), and a variable-refresh screen switches to a fixed-rate mode at a multiple (e.g. 240 → 120 Hz), except that a variable-refresh screen at a multiple of 120 Hz whose best fixed-rate candidate is below 120 Hz (120 Hz ProMotion) keeps its variable mode at 60 and 30 fps (with `DM_PRESENT_LINK` unset); `1` switches that screen to its fixed-rate mode too (ProMotion 120 → 60 Hz), for a comparison run
  DM_SDCARD	path	The SD card folder that `nn::fs::MountSdCard` and `MountSdCardForDebug` mount (default `$DM_ROOT/sdmc`, created on first mount and releasable on `Unmount`; the iOS app sets `Documents/sdmc`)
  DM_SF_TRACE	diagnostic	`=1` logs every request on the game's own HIPC client sessions that the host answers (`hle_sf.c`)
-@@ -473,6 +486,7 @@ DM_TEST_GEOMETRY_PRIMITIVE_ID	test	Path to the native t_geometry_primitive_id re
+@@ -473,6 +487,7 @@ DM_TEST_GEOMETRY_PRIMITIVE_ID	test	Path to the native t_geometry_primitive_id re
  DM_TEST_GPU_LOST	diagnostic	`=<n>` imitates the GPU access macOS revoked from the nth submission on: each submission's feedback reports `MTL4CommandQueueErrorAccessRevoked` and the GPU does not signal its fence, so the host stops presenting and the front end ends the game
  DM_TEST_KILL_AT	diagnostic	`=write:<n>` exits the process (`_exit(9)`) at the nth save write, imitating a kill mid-write
  DM_TEST_LINK_STALL	diagnostic	`=<start s>,<duration s>`: counting from the first present, pauses the display link at that point for that long, to check the present fallback
@@ -6492,7 +6579,7 @@ index 3f5090c59..4ccb5893b 100644
  DM_TEST_NO_METAL4	diagnostic	`=1` treats the GPU as one without Metal 4, as on a virtual Mac: the NVN layer starts only its classic part and drops every present
  DM_TEST_PRESENT_LAG	diagnostic	`=<every n>,<ms>[,<in a row>][;…]` sleeps that long before every nth present (and the ones after it in the run): a slow frame on demand
  DM_TEST_STUCK_DRAW	test	In t_pso_archive's SIGTERM and hand-over cases, holds a draw in the graphics layer (dm_gfx_enter with no leave) so the graceful exit's drain never returns
-@@ -485,8 +499,9 @@ DM_THRCPU	diagnostic	`=<tsv path>[,<seconds>]` writes each thread's CPU time (10
+@@ -485,8 +500,9 @@ DM_THRCPU	diagnostic	`=<tsv path>[,<seconds>]` writes each thread's CPU time (10
  DM_TOUCH_HAPTICS	player	`0` turns off the light haptic tap when a touch control is pressed (on by default); launcher setting
  DM_TOUCH_LOG	diagnostic	`=1` logs each touch-screen sample with touch points (sample, finger, position, attributes) and each gesture entry, up to 500 lines
  DM_T_DUMP	test	`tests/t_blend_zero.m` prints the red channel each draw stored, row by row

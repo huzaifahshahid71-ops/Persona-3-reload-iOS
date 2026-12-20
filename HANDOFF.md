@@ -55,11 +55,17 @@ Commit as the user's account, message ending `Co-Authored-By: Claude Opus 5.5 <n
 6. Tests updated: `test_launcher_settings.py`, `docs/env_switches.tsv`. `python -m unittest dm.tools.tests.test_env_switches
    dm.tools.tests.test_launcher_settings dm.tools.tests.test_settings dm.tools.tests.test_game_profile dm.tools.tests.test_ue_region` → 63 OK.
 
-## Current state (2026-12-20)
+## Current state (2026-12-20, V10)
 
-- **P3R-V9 is built, not yet played.** V8 (played 2026-12-15, works great) is the last confirmed version.
+- **P3R-V10 is built, not yet played.** V9 was played 2026-12-20: saves load (the save file must be named `SaveData001`, no extension), but docked 60 was not steady (GPU-bound), which V10's Auto resolution addresses.
 - V9 builds on upstream nxnative `6a916734` (427 upstream commits merged into the V8 work; the patch base moved from `12f891ef`). The Python build scripts now need Python 3.10 or newer. A shader archive for one GPU (`--gpu g18p`) needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`), but V9 stays on `--gpu none`: shaders compile on each phone, for any iPhone.
 - Older sections below describe each version as it was when built.
+
+## V10 (2026-12-20 21:50)
+
+- **Auto resolution** (`DM_AUTO_RES`, launcher: Auto resolution; on by default for P3R via `launcher_default`): the host moves Unreal's render scale between 0.60 and Render scale to hold the frame rate. Every 30 presents it takes the mean GPU time of the last 30 frames (`hle_nvn.c` `nvn_recent_gpu_ms`) against the budget of `nvn_game_fps()` (60 / 40 / 30): above 92% it drops in one step to where the pixels fit 82%; under 68% it rises 0.03; 45 presents settle after each change (`hle_uecvar.c` `dm_ue_auto_res_step`). Why: the V9 phone log (docked, 60, scale 1.0) had GPU p50 ~21 ms (39 fps), not CPU or shader compiles. Simulated on that log it settles at 0.78 (~14.4 ms). Not yet confirmed on the phone.
+- **Button names** (Touch controls › Button names, and a tick box in Edit controls; saved as `DmPadButtonNames`, off by default): a small tag with the real button's name (A, B, X, Y, ZL, ZR, L, R, L3, R3, +, −) at each key's lower right, like the Corpse Party / White Day ports. Persona theme only (`DmGamepad.m` `_tag`).
+- The V9 **IPHONE 17 PRO MODE** button is removed (the owner did not want a device-specific button).
 
 ## V9 (2026-12-20 21:20)
 

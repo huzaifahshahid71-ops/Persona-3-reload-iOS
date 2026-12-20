@@ -9,7 +9,8 @@ of the game.
 
 | Build | What changed | Result |
 |---|---|---|
-| P3R-V9 | Latest upstream nxnative merged in, **40 FPS** mode, one-tap **iPhone 17 Pro mode** (docked, 60 fps, no frame gen) | Built 2026-12-20; **current version**, not yet played |
+| P3R-V10 | **Auto resolution** (lowers the 3D resolution only in heavy scenes to keep the frame rate steady, on by default), **Button names** tags beside the touch keys (Touch controls › Button names), iPhone 17 Pro button removed | Built 2026-12-20; **current version**, not yet played |
+| P3R-V9 | Latest upstream nxnative merged in, **40 FPS** mode, iPhone 17 Pro preset button | Played: saves load; docked 60 not steady (GPU-bound) |
 | P3R-V8 | Top-corner keys show their actions (Shift, Recover, Log, Camera) with icons | Played on iPhone (2026-12-15), works great |
 | P3R-V7 | ZL / L3 / R3 / R restyled and mirrored in the top corners, menu button can be hidden (three-finger tap shows it), Texture memory 25 MB to 1500 MB | Built |
 | P3R-V6 | New touch controls (white glass buttons with icons and labels, choose their color in Touch controls › Color), Persona-style ALL SETTINGS page, Texture detail setting and Texture memory down to 100 MB for 6 GB phones | Built |
